@@ -118,12 +118,14 @@ cc_library(
 
 cc_test(
     name = "output_stream_adapter_test",
-    size = "small",
+    size = "large",
+    timeout = "short",
     srcs = ["output_stream_adapter_test.cc"],
     deps = [
         ":output_stream_adapter",
         "@abseil-cpp//absl/memory",
         "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
         "@googletest//:gtest_main",
         "@tink_cc//tink:output_stream",
         "@tink_cc//tink/subtle:random",

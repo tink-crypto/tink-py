@@ -17,6 +17,9 @@
 #include "tink/cc/output_stream_adapter.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -25,6 +28,7 @@
 #include "gtest/gtest.h"
 #include "absl/memory/memory.h"
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
 #include "tink/output_stream.h"
 #include "tink/subtle/random.h"
 #include "tink/util/ostream_output_stream.h"
@@ -90,6 +94,104 @@ TEST(OutputStreamAdapterTest, MultipleNext) {
   EXPECT_EQ(write_result.value(), 35);
   EXPECT_TRUE(adapter->Close().ok());
   EXPECT_EQ(buffer_ref->str(), data);
+}
+
+class NegativeNextOutputStream : public OutputStream {
+ public:
+  absl::StatusOr<int> Next(void** data) override { return -1; }
+  void BackUp(int count) override {}
+  absl::Status Close() override { return absl::OkStatus(); }
+  int64_t Position() const override { return 0; }
+};
+
+TEST(OutputStreamAdapterTest, NegativeNextReturnsInternalError) {
+  OutputStreamAdapter adapter(std::make_unique<NegativeNextOutputStream>());
+
+  absl::Status status = adapter.Write("something").status();
+
+  EXPECT_EQ(status.code(), absl::StatusCode::kInternal);
+  EXPECT_EQ(status.message(),
+            "OutputStream::Next() returned negative byte count");
+}
+
+// Wraps an OutputStream and returns 0 available bytes on the first Next() call.
+class ZeroFirstOutputStream : public OutputStream {
+ public:
+  explicit ZeroFirstOutputStream(std::unique_ptr<OutputStream> stream)
+      : stream_(std::move(stream)) {}
+
+  absl::StatusOr<int> Next(void** data) override {
+    if (return_zero_next_) {
+      return_zero_next_ = false;
+      return 0;
+    }
+    return stream_->Next(data);
+  }
+
+  void BackUp(int count) override { stream_->BackUp(count); }
+  absl::Status Close() override { return stream_->Close(); }
+  int64_t Position() const override { return stream_->Position(); }
+
+ private:
+  std::unique_ptr<OutputStream> stream_;
+  bool return_zero_next_ = true;
+};
+
+TEST(OutputStreamAdapterTest, ZeroNextIsSkipped) {
+  auto string_stream = std::make_unique<std::stringstream>();
+  std::stringbuf* buffer_ref = string_stream->rdbuf();
+  auto stream = std::make_unique<ZeroFirstOutputStream>(
+      std::make_unique<util::OstreamOutputStream>(std::move(string_stream)));
+  OutputStreamAdapter adapter(std::move(stream));
+
+  absl::StatusOr<int64_t> bytes_written = adapter.Write("something");
+
+  ASSERT_TRUE(bytes_written.ok()) << bytes_written.status();
+  EXPECT_EQ(*bytes_written, 9);
+  EXPECT_TRUE(adapter.Close().ok());
+  EXPECT_EQ(buffer_ref->str(), "something");
+}
+
+// OutputStream that discards written data into a reusable fixed-size buffer.
+class DiscardingOutputStream : public OutputStream {
+ public:
+  explicit DiscardingOutputStream(int buffer_size)
+      : buffer_(buffer_size, '\0') {}
+
+  absl::StatusOr<int> Next(void** data) override {
+    *data = buffer_.data();
+    position_ += buffer_.size();
+    return static_cast<int>(buffer_.size());
+  }
+
+  void BackUp(int count) override {
+    position_ -= std::clamp(count, 0, static_cast<int>(buffer_.size()));
+  }
+
+  absl::Status Close() override { return absl::OkStatus(); }
+
+  int64_t Position() const override { return position_; }
+
+ private:
+  std::string buffer_;
+  int64_t position_ = 0;
+};
+
+TEST(OutputStreamAdapterTest, WriteMoreThanIntMaxBytes) {
+  constexpr int64_t kDataSize =
+      static_cast<int64_t>(std::numeric_limits<int>::max()) + 2;
+  constexpr int kBufferSize = 1 << 20;  // 1 MiB
+  auto stream = std::make_unique<DiscardingOutputStream>(kBufferSize);
+  DiscardingOutputStream* stream_ptr = stream.get();
+  OutputStreamAdapter adapter(std::move(stream));
+  std::string data(kDataSize, 'a');
+
+  absl::StatusOr<int64_t> bytes_written = adapter.Write(data);
+
+  ASSERT_TRUE(bytes_written.ok()) << bytes_written.status();
+  EXPECT_EQ(*bytes_written, kDataSize);
+  EXPECT_TRUE(adapter.Close().ok());
+  EXPECT_EQ(stream_ptr->Position(), kDataSize);
 }
 
 }  // namespace
