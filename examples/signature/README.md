@@ -9,7 +9,7 @@ obtaining a primitive, and using the primitive to do crypto.
 The key material was generated with:
 
 ```shell
-$ tinkey create-keyset --key-template ECDSA_P256 --out-format JSON \
+$ tinkey create-keyset --key-template ML_DSA_44 --out-format JSON \
     --out signature_test_private_keyset.json
 $ tinkey create-public-keyset --in signature_test_private_keyset.json \
     --in-format JSON --out-format JSON --out signature_test_public_keyset.json

@@ -8,7 +8,7 @@ obtaining a primitive, and using the primitive to do crypto.
 The key material was generated with:
 
 ```shell
-$ tinkey create-keyset --key-template JWT_ES256 --out-format JSON \
+$ tinkey create-keyset --key-template JWT_ES384 --out-format JSON \
     --out jwt_test_private_keyset.json
 
 $ tinkey create-public-keyset --in jwt_test_private_keyset.json \

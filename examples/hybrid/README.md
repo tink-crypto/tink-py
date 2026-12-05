@@ -5,16 +5,7 @@ This example shows how to encrypt data with Tink using hybrid encryption.
 It demonstrates the basic steps of using Tink, namely loading key material,
 obtaining a primitive, and using the primitive to do crypto.
 
-The key material was generated with Tinkey:
-
-```shell
-$ tinkey create-keyset \
-    --key-template DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_AES_256_GCM \
-    --out-format JSON --out hybrid_test_private_keyset.json
-
-$ tinkey create-public-keyset --in hybrid_test_private_keyset.json \
-    --in-format JSON --out-format JSON --out hybrid_test_public_keyset.json
-```
+The test keysets use `X_WING_HKDF_SHA256_HKDF_SHA256_AES_256_GCM`.
 
 ## Build and Run
 
