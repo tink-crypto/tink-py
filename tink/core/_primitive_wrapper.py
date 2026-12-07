@@ -15,7 +15,7 @@
 """Basic interface for wrapping a primitive."""
 
 import abc
-from typing import Generic, Optional, Type, TypeVar
+from typing import Generic, Type, TypeVar
 
 from tink import _monitoring
 from tink.core import _primitive_set
@@ -36,9 +36,6 @@ class PrimitiveWrapper(Generic[B, P], metaclass=abc.ABCMeta):
   The primitive of type B is wrapped into a primitive of type P. In most cases,
   B and P are the same.
   """
-
-  def __init__(self, annotations: Optional[_monitoring.Annotations] = None):
-    self._annotations = annotations
 
   @abc.abstractmethod
   def wrap(self, pset: _primitive_set.PrimitiveSet) -> P:
