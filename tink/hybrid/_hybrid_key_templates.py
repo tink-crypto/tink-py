@@ -169,6 +169,34 @@ X_WING_HKDF_SHA256_HKDF_SHA256_AES_256_GCM_RAW = _create_hpke_key_template(
     output_prefix_type=tink_pb2.RAW,
 )
 
+ML_KEM768_HKDF_SHA256_AES_256_GCM = _create_hpke_key_template(
+    hpke_kem=hpke_pb2.ML_KEM768,
+    hpke_kdf=hpke_pb2.HKDF_SHA256,
+    hpke_aead=hpke_pb2.AES_256_GCM,
+    output_prefix_type=tink_pb2.TINK,
+)
+
+ML_KEM768_HKDF_SHA256_AES_256_GCM_RAW = _create_hpke_key_template(
+    hpke_kem=hpke_pb2.ML_KEM768,
+    hpke_kdf=hpke_pb2.HKDF_SHA256,
+    hpke_aead=hpke_pb2.AES_256_GCM,
+    output_prefix_type=tink_pb2.RAW,
+)
+
+ML_KEM1024_HKDF_SHA256_AES_256_GCM = _create_hpke_key_template(
+    hpke_kem=hpke_pb2.ML_KEM1024,
+    hpke_kdf=hpke_pb2.HKDF_SHA256,
+    hpke_aead=hpke_pb2.AES_256_GCM,
+    output_prefix_type=tink_pb2.TINK,
+)
+
+ML_KEM1024_HKDF_SHA256_AES_256_GCM_RAW = _create_hpke_key_template(
+    hpke_kem=hpke_pb2.ML_KEM1024,
+    hpke_kdf=hpke_pb2.HKDF_SHA256,
+    hpke_aead=hpke_pb2.AES_256_GCM,
+    output_prefix_type=tink_pb2.RAW,
+)
+
 
 # Deprecated. Use the predefined constant templates above instead.
 def create_ecies_aead_hkdf_key_template(

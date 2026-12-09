@@ -167,6 +167,10 @@ class HpkeKeyManagerTest(parameterized.TestCase):
       hybrid.hybrid_key_templates.DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_CHACHA20_POLY1305_RAW,
       hybrid.hybrid_key_templates.X_WING_HKDF_SHA256_HKDF_SHA256_AES_256_GCM,
       hybrid.hybrid_key_templates.X_WING_HKDF_SHA256_HKDF_SHA256_AES_256_GCM_RAW,
+      hybrid.hybrid_key_templates.ML_KEM768_HKDF_SHA256_AES_256_GCM,
+      hybrid.hybrid_key_templates.ML_KEM768_HKDF_SHA256_AES_256_GCM_RAW,
+      hybrid.hybrid_key_templates.ML_KEM1024_HKDF_SHA256_AES_256_GCM,
+      hybrid.hybrid_key_templates.ML_KEM1024_HKDF_SHA256_AES_256_GCM_RAW,
   ])
   def test_encrypt_decrypt(self, template):
     private_handle = tink.new_keyset_handle(template)
@@ -188,6 +192,10 @@ class HpkeKeyManagerTest(parameterized.TestCase):
       hybrid.hybrid_key_templates.DHKEM_X25519_HKDF_SHA256_HKDF_SHA256_CHACHA20_POLY1305_RAW,
       hybrid.hybrid_key_templates.X_WING_HKDF_SHA256_HKDF_SHA256_AES_256_GCM,
       hybrid.hybrid_key_templates.X_WING_HKDF_SHA256_HKDF_SHA256_AES_256_GCM_RAW,
+      hybrid.hybrid_key_templates.ML_KEM768_HKDF_SHA256_AES_256_GCM,
+      hybrid.hybrid_key_templates.ML_KEM768_HKDF_SHA256_AES_256_GCM_RAW,
+      hybrid.hybrid_key_templates.ML_KEM1024_HKDF_SHA256_AES_256_GCM,
+      hybrid.hybrid_key_templates.ML_KEM1024_HKDF_SHA256_AES_256_GCM_RAW,
   ])
   def test_decrypt_fails(self, template):
     private_handle = tink.new_keyset_handle(template)
