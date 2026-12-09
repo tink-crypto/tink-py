@@ -18,6 +18,8 @@ import random
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from tink.proto import jwt_ecdsa_pb2
+from tink.proto import jwt_ml_dsa_pb2
+
 from tink.proto import jwt_rsa_ssa_pkcs1_pb2
 from tink.proto import jwt_rsa_ssa_pss_pb2
 from tink.proto import tink_pb2
@@ -30,6 +32,8 @@ _JWT_RSA_SSA_PKCS1_PUBLIC_KEY_TYPE = (
     'type.googleapis.com/google.crypto.tink.JwtRsaSsaPkcs1PublicKey')
 _JWT_RSA_SSA_PSS_PUBLIC_KEY_TYPE = (
     'type.googleapis.com/google.crypto.tink.JwtRsaSsaPssPublicKey')
+_JWT_ML_DSA_PUBLIC_KEY_TYPE = (
+    'type.googleapis.com/google.crypto.tink.JwtMlDsaPublicKey')
 
 _ECDSA_PARAMS = {
     jwt_ecdsa_pb2.ES256: ('ES256', 'P-256'),
@@ -63,6 +67,17 @@ _RSA_SSA_PSS_NAME_TO_ALGORITHM = {
     for algorithm, alg_name in _RSA_SSA_PSS_PARAMS.items()
 }
 
+_ML_DSA_PARAMS = {
+    jwt_ml_dsa_pb2.ML_DSA44: 'ML-DSA-44',
+    jwt_ml_dsa_pb2.ML_DSA65: 'ML-DSA-65',
+    jwt_ml_dsa_pb2.ML_DSA87: 'ML-DSA-87',
+}
+
+_ML_DSA_NAME_TO_ALGORITHM = {
+    alg_name: algorithm
+    for algorithm, alg_name in _ML_DSA_PARAMS.items()
+}
+
 
 def _base64_encode(data: bytes) -> str:
   return _jwt_format.base64_encode(data).decode('utf8')
@@ -83,7 +98,7 @@ def from_public_keyset_handle(keyset_handle: tink.KeysetHandle) -> str:
   value. Keys with output prefix type "RAW" will not have a "kid" value set.
 
   Currently, public keys for algorithms ES256, ES384, ES512, RS256, RS384,
-  RS512, PS256, PS384 and PS512 supported.
+  RS512, PS256, PS384, PS512, ML-DSA-44, ML-DSA-65, and ML-DSA-87 are supported.
 
   Args:
     keyset_handle: A Tink KeysetHandle that contains JWT Keys.
@@ -113,6 +128,8 @@ def from_public_keyset_handle(keyset_handle: tink.KeysetHandle) -> str:
       keys.append(_convert_jwt_rsa_ssa_pkcs1_key(key))
     elif key.key_data.type_url == _JWT_RSA_SSA_PSS_PUBLIC_KEY_TYPE:
       keys.append(_convert_jwt_rsa_ssa_pss_key(key))
+    elif key.key_data.type_url == _JWT_ML_DSA_PUBLIC_KEY_TYPE:
+      keys.append(_convert_jwt_ml_dsa_key(key))
     else:
       raise tink.TinkError('unknown key type: %s' % key.key_data.type_url)
   return json.dumps({'keys': keys}, separators=(',', ':'))
@@ -186,6 +203,29 @@ def _convert_jwt_rsa_ssa_pss_key(
       'kty': 'RSA',
       'n': _base64_encode(public_key.n),
       'e': _base64_encode(public_key.e),
+      'use': 'sig',
+      'alg': alg,
+      'key_ops': ['verify'],
+  }
+  kid = _jwt_format.get_kid(key.key_id, key.output_prefix_type)
+  if kid:
+    output['kid'] = kid
+  elif public_key.HasField('custom_kid'):
+    output['kid'] = public_key.custom_kid.value
+  return output
+
+
+def _convert_jwt_ml_dsa_key(
+    key: tink_pb2.Keyset.Key) -> Dict[str, Union[str, List[str]]]:
+  """Converts a JwtMlDsaPublicKey into a JWK."""
+  public_key = jwt_ml_dsa_pb2.JwtMlDsaPublicKey.FromString(
+      key.key_data.value)
+  if public_key.algorithm not in _ML_DSA_PARAMS:
+    raise tink.TinkError('unknown ML DSA algorithm')
+  alg = _ML_DSA_PARAMS[public_key.algorithm]
+  output = {
+      'kty': 'AKP',
+      'pub': _base64_encode(public_key.key_value),
       'use': 'sig',
       'alg': alg,
       'key_ops': ['verify'],
@@ -284,7 +324,7 @@ def to_public_keyset_handle(jwk_set: str) -> tink.KeysetHandle:
   All keys are converted into Tink keys with output prefix type "RAW".
 
   Currently, public keys for algorithms ES256, ES384, ES512, RS256, RS384,
-  RS512, PS256, PS384 and PS512 supported.
+  RS512, PS256, PS384, PS512, ML-DSA-44, ML-DSA-65, and ML-DSA-87 are supported.
 
   Args:
     jwk_set: A JWK set, which is a JSON encoded string.
@@ -322,6 +362,8 @@ def to_public_keyset_handle(jwk_set: str) -> tink.KeysetHandle:
       proto_key = _convert_to_rsa_ssa_pkcs1_key(key)
     elif alg.startswith('PS'):
       proto_key = _convert_to_rsa_ssa_pss_key(key)
+    elif alg.startswith('ML-DSA'):
+      proto_key = _convert_to_ml_dsa_key(key)
     else:
       raise tink.TinkError('unknown alg')
     new_id = _generate_unused_key_id(proto_keyset)
@@ -436,6 +478,33 @@ def _convert_to_rsa_ssa_pss_key(
     public_key.custom_kid.value = kid
   proto_key = tink_pb2.Keyset.Key()
   proto_key.key_data.type_url = _JWT_RSA_SSA_PSS_PUBLIC_KEY_TYPE
+  proto_key.key_data.value = public_key.SerializeToString()
+  proto_key.key_data.key_material_type = tink_pb2.KeyData.ASYMMETRIC_PUBLIC
+  proto_key.output_prefix_type = tink_pb2.RAW
+  proto_key.status = tink_pb2.ENABLED
+  return proto_key
+
+
+def _convert_to_ml_dsa_key(
+    key: Dict[str, Union[str, List[str]]]) -> tink_pb2.Keyset.Key:
+  """Converts a JWK into a JwtMlDsaPublicKey."""
+  public_key = jwt_ml_dsa_pb2.JwtMlDsaPublicKey()
+  algorithm = _ML_DSA_NAME_TO_ALGORITHM.get(
+      _get_required_str(key, 'alg'), None)
+  if not algorithm:
+    raise tink.TinkError('unknown ML DSA algorithm')
+  if key.get('kty', None) != 'AKP':
+    raise tink.TinkError('invalid kty')
+  _validate_use_and_key_ops(key)
+  if ('priv' in key):
+    raise tink.TinkError('importing ML DSA private keys is not implemented')
+  public_key.algorithm = algorithm
+  public_key.key_value = _base64_decode(_get_required_str(key, 'pub'))
+  kid = _get_optional_str(key, 'kid')
+  if kid is not None:
+    public_key.custom_kid.value = kid
+  proto_key = tink_pb2.Keyset.Key()
+  proto_key.key_data.type_url = _JWT_ML_DSA_PUBLIC_KEY_TYPE
   proto_key.key_data.value = public_key.SerializeToString()
   proto_key.key_data.key_material_type = tink_pb2.KeyData.ASYMMETRIC_PUBLIC
   proto_key.output_prefix_type = tink_pb2.RAW

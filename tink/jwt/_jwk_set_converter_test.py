@@ -13,6 +13,8 @@
 # limitations under the License.
 """Tests for tink.python.tink.jwt._jwk_set_converter."""
 
+import json
+
 from absl.testing import absltest
 from absl.testing import parameterized
 
@@ -20,6 +22,12 @@ from tink.proto import tink_pb2
 import tink
 from tink import jwt
 from tink import secret_key_access
+
+
+def setUpModule():
+  jwt.register_jwt_mac()
+  jwt.register_jwt_signature()
+
 
 ES256_KEYSET = (
     '{"primaryKeyId":282600252,"key":[{"keyData":{'
@@ -369,6 +377,332 @@ JWK_SET_WITH_TWO_KEYS = (
     'N-OGXABCONh2ProoIcuRnSkERzKE09Ts8gxvdAAY4IEKgxlvs188",'
     '"e":"AQAB","use":"sig","alg":"RS256","key_ops":["verify"]}]}')
 
+MLDSA44_KEYSET = (
+    '{"primaryKeyId": 532128394,'
+    '"key": [{'
+    '"keyData": {'
+    '"typeUrl": "type.googleapis.com/google.crypto.tink.JwtMlDsaPublicKey",'
+    '"value": "EAEaoAr/BYeUMg/72y6horD5teVAl5DepPUre2yRdwptfe/X5E3pZ3N9LyggfN6S'
+    'ITpvMU25ZKKahUv/2R4q/Vm28ra0z28K2Z1bzwamiyBdaFthrrDqjCQuMEpoyNJoYhDtc+u1v6'
+    '9SWt3q96mhQM5H85nyUnGpRXnkGphg5vk+bHAgptwXfS9QA0ZEki6jJid76RswZZEzvoRmJIsT'
+    'mKN5av6vRJrf/YxRH/v+9ec/ChG4utQvlz3Ws8Rir6Fc2cCdJGSSlfg6bDQWYqMrhWHnD0YP1A'
+    'aoBK1zfW0vDLHgYDb4vMvkciCee5xtoik5NAGgfi9rCRKfCE5fDANq/PKiTzQLecvgDQCHHdIr'
+    'n+xh4s6lUbGaFyNs7uND5k8x7d2rgRHPgN0cDYsUVXGV6ZBVWqUZGt6FHI5gjGoS/aBnSnOI0h'
+    'DrFgDKavucZrIx4UXVdKdvurtbhauRbvGsrzG5+aSX6Zzw7KB7B/iQLdSaCVeHuItuJlebFo72'
+    'ikI4xcor7eKSKC0snx8n9FLfQBc4JVUeYO9UmBmwmA5l1lJscLstU8Cvolbh/YmMnCFYH543Cn'
+    '6iQsL3J7JS/KnzcW5h9PzdzuPujB+fmaZ288mbkJAiCznU4VstDc6HaMFBX/h4Xw3CVHKqyzE9'
+    'HfezMTtW4bX4e6n0nxD257S7Pkaoo3mzlPcc8TNQ3Grh4j2s3Yl/hY0GOpfJoxioq7M9hiRLH8'
+    'GXdpxkDvd5RkBzITpcujAlIOOZ69dROnbj91n+eqqDo6sG21XNRFhlvyoynBrsiCIJSTfs3PkM'
+    'YAN7AJn7Z414o3THgCrodU2vpDLsRd804I5H6IbYnQd00yZVHXSRjltyMGQfSJN00gezE6gnMv'
+    'aimcx9BhfvqS4CnoJaxQpbBU0FV7VB4JSNvLNHKRU5upnCxQB7jYTLjV5fdkidehZRnSlVOLG9'
+    'ZNQBiga8D7EZSjTsM337yZI3GZYl8vdXPZLAVMcBnN+3bVwNbL8CNnzgXSijAOPYHpaVb5EzRo'
+    'r4hjPmNZpXNUyqbYbjFt22kOFz1SQrptNUgMlyJbRbslYm+Co/Sts+hJEglB+MGI5mOokntZWo'
+    '4rNDWlXSy5h/l/v+MGLEb65deEAEwyqrELiPhC7TyNo5opNnq7hxv1valLfZiOhTZDKWyaHAwA'
+    'Mv3zHCj9s/Ceoj2Y87hUdLje+AF+/WY/hylX5jmxNzdKiACVtL3ONHsCwIoQ0OOSmeAQF0fpMz'
+    'HSe6V4vpnPnngbA0bZEd7nsV1mxCKoP03+7HZEmzoXsXQkb3ZND5hj9lBYjtHV0cw06//BpRSy'
+    'WgQ8JXKhhSNa7tgu38TiPtZ07y43Mgxfhabl0tfHzwBY12GPnrym3oDvqUrVLM+jrTLIACO7LR'
+    'uquUjs4TeBOwNzYLys7ogbQXX4hF24W3BoXMhiXNyL5+wb8ioywC6zNHW4KM6GAa2tl5twaa18'
+    'bmUUU3wgZSSoPlmQoeXAsr6px31YcLaGncnBflLmPsO5dP+SZLMX9O0hNMOu9dLVTLS7xwG5DT'
+    'WqlIf2aY10e0vABZTrKUvA3pOD1dZzU88te4mvu9pT62bBdKmDVG7J/xyh96G1CLA70qt7WTGc'
+    'zOcb9Kj/XU/XK1/+wGjSyPHgftj9KhVBSR8b1jPEEGV96ZTIrD0wjepL1EqLgi/+kvalDYn1Pd'
+    'k2+SlN7uo0cJMBxql7Vcv7uPuBf9gHfpNpucTQFRowYc6WZOmdlA1eLjnmzisY7C",'
+    '"keyMaterialType": "ASYMMETRIC_PUBLIC"},'
+    '"status": "ENABLED",'
+    '"keyId": 532128394,'
+    '"outputPrefixType": "RAW"}]}'
+)
+
+MLDSA44_JWK_SET = (
+    '{"keys":[{"kty":"AKP",'
+    '"pub":"_wWHlDIP-9suoaKw-bXlQJeQ3qT1K3tskXcKbX3v1-RN6WdzfS8oIHzekiE6bzFNuWS'
+    'imoVL_9keKv1ZtvK2tM9vCtmdW88GposgXWhbYa6w6owkLjBKaMjSaGIQ7XPrtb-vUlrd6vepo'
+    'UDOR_OZ8lJxqUV55BqYYOb5PmxwIKbcF30vUANGRJIuoyYne-kbMGWRM76EZiSLE5ijeWr-r0S'
+    'a3_2MUR_7_vXnPwoRuLrUL5c91rPEYq-hXNnAnSRkkpX4Omw0FmKjK4Vh5w9GD9QGqAStc31tL'
+    'wyx4GA2-LzL5HIgnnucbaIpOTQBoH4vawkSnwhOXwwDavzyok80C3nL4A0Ahx3SK5_sYeLOpVG'
+    'xmhcjbO7jQ-ZPMe3dq4ERz4DdHA2LFFVxlemQVVqlGRrehRyOYIxqEv2gZ0pziNIQ6xYAymr7n'
+    'GayMeFF1XSnb7q7W4WrkW7xrK8xufmkl-mc8Oygewf4kC3UmglXh7iLbiZXmxaO9opCOMXKK-3'
+    'ikigtLJ8fJ_RS30AXOCVVHmDvVJgZsJgOZdZSbHC7LVPAr6JW4f2JjJwhWB-eNwp-okLC9yeyU'
+    'vyp83FuYfT83c7j7owfn5mmdvPJm5CQIgs51OFbLQ3Oh2jBQV_4eF8NwlRyqssxPR33szE7VuG'
+    '1-Hup9J8Q9ue0uz5GqKN5s5T3HPEzUNxq4eI9rN2Jf4WNBjqXyaMYqKuzPYYkSx_Bl3acZA73e'
+    'UZAcyE6XLowJSDjmevXUTp24_dZ_nqqg6OrBttVzURYZb8qMpwa7IgiCUk37Nz5DGADewCZ-2e'
+    'NeKN0x4Aq6HVNr6Qy7EXfNOCOR-iG2J0HdNMmVR10kY5bcjBkH0iTdNIHsxOoJzL2opnMfQYX7'
+    '6kuAp6CWsUKWwVNBVe1QeCUjbyzRykVObqZwsUAe42Ey41eX3ZInXoWUZ0pVTixvWTUAYoGvA-'
+    'xGUo07DN9-8mSNxmWJfL3Vz2SwFTHAZzft21cDWy_AjZ84F0oowDj2B6WlW-RM0aK-IYz5jWaV'
+    'zVMqm2G4xbdtpDhc9UkK6bTVIDJciW0W7JWJvgqP0rbPoSRIJQfjBiOZjqJJ7WVqOKzQ1pV0su'
+    'Yf5f7_jBixG-uXXhABMMqqxC4j4Qu08jaOaKTZ6u4cb9b2pS32YjoU2QylsmhwMADL98xwo_bP'
+    'wnqI9mPO4VHS43vgBfv1mP4cpV-Y5sTc3SogAlbS9zjR7AsCKENDjkpngEBdH6TMx0nuleL6Zz'
+    '554GwNG2RHe57FdZsQiqD9N_ux2RJs6F7F0JG92TQ-YY_ZQWI7R1dHMNOv_waUUsloEPCVyoYU'
+    'jWu7YLt_E4j7WdO8uNzIMX4Wm5dLXx88AWNdhj568pt6A76lK1SzPo60yyAAjuy0bqrlI7OE3g'
+    'TsDc2C8rO6IG0F1-IRduFtwaFzIYlzci-fsG_IqMsAuszR1uCjOhgGtrZebcGmtfG5lFFN8IGU'
+    'kqD5ZkKHlwLK-qcd9WHC2hp3JwX5S5j7DuXT_kmSzF_TtITTDrvXS1Uy0u8cBuQ01qpSH9mmNd'
+    'HtLwAWU6ylLwN6Tg9XWc1PPLXuJr7vaU-tmwXSpg1Ruyf8cofehtQiwO9Kre1kxnMznG_So_11'
+    'P1ytf_sBo0sjx4H7Y_SoVQUkfG9YzxBBlfemUyKw9MI3qS9RKi4Iv_pL2pQ2J9T3ZNvkpTe7qN'
+    'HCTAcape1XL-7j7gX_YB36TabnE0BUaMGHOlmTpnZQNXi455s4rGOwg",'
+    '"use":"sig","alg":"ML-DSA-44","key_ops":["verify"]}]}'
+)
+
+MLDSA44_KEYSET_TINK = (
+    '{"primaryKeyId": 826043523,'
+    '"key": [{'
+    '"keyData": {'
+    '"typeUrl": "type.googleapis.com/google.crypto.tink.JwtMlDsaPublicKey",'
+    '"value": "EAEaoApKg7ach4s2fPhYGmbVDHDEWXUV2Q1XtPfHuIQsjDTwytz1thykfYCy8pyg'
+    'YvZPjw8px8kcRF1m3e/6jxQUQBwaIqN7DQPpfY5ra8fORSQOLHB2VeFJ9I8y20NV6QwwtYNc0L'
+    '79e+GYM7zXUjX1d+KCY72jzfpYj60hhFBwNnLdt0rAE1DtzLjRwKJl74B24uRZlnywzlmsy1Sd'
+    '+oHSyEQcjGZ7PhWKPL3TTDpQ4E+GbGkrsCYX7pzJHhNjCFXC6VFieWEwbG4f5TTVy2YbETeeJs'
+    '27eeWS1c+JEOthY0yjfl46RwbOgmgNi39qe82hfzpTNpwOR03O4fl77v0UP2N4/Wi2PM1v8LCk'
+    'OvP3KDrz9P2/N2opTw6u/5rH5eQ6eLuNjEd6dnnPT0AQjVJzv0H92YwFiU4rFVZoj7AB4ZOlEV'
+    '360hsKoGgbYaWOzxsaHAHTIogB87uGszqvUDV2VwcWqSJ9z1qHonDRK0XwNXiQeZ0gzIn4GCST'
+    'QZgQwlND1FxEY2avT0AcF/vao5KQhi6tGApdivuiVSsiNBQlf3B/n6rzRIN4X6GwZMB4dDICQe'
+    '5cvllQTMTgssKMda2oVckW7wCmpDibn1m00gARewJnoa7R1FkJbxRSvNAUU3THD+1QYjdTKT0C'
+    'bELMDavb6Bww92MQNDZ+ffUuoKfRK974oWJYzICFtwn5lA2jHwBK7oXJ20VxMSNLxzbhWCvlqz'
+    'rKxOB26aHzGdCTqEQl2E4Jpvd1PI7MlNYP0C8vla/dyZEQjGGxJnCyS4wkTyXC2vArVljmEpfe'
+    'QI2s7HGs63cy0wYORa8sCVZk8URLP0HfJf5WAoGuYJmjnRKNZBfIlXlJMrUmthRZmu04cOUEO2'
+    'cclAZ6fRcoKf5mQFlTrHbH5HmSkobILJ17TQZ0DoV7IggG0QHgYE53dRusqLVC1E7Qc+rbFeNO'
+    'qBRfp2ZaqGYofh0KeYHM55XAv1+XE7acZv0rhKk50sHAihnOHeRD1P7N8j+5UraCvXZTtN1Gm2'
+    'Zfz0fEyBfz7/NjlM/g4r7s8wE2Jkv14LFgvR2ySA2V6g46vBNX1rBZ59agKvs89vusjcrAvnAE'
+    'ibDBiycrDX1KP0mWUWWlz+Pm6fzPHlo+CX3Gu4DNvdCCQr+jmdosraTerChF2bgrFcybcchwyv'
+    'fNR/+h9D9d6UvMVjnFOQ0LxvSDCZlzAdZZZc4y1cJHvLPKhLDvHqM9EF/Vq5fZZ1dIMj0tVNN3'
+    'bMkIpb914ZDcUwhZIRm9PBF0akvfBK6WbRoJr8+DAjcsW3DDKnvzKGQZCuS4pGELBnBgzrkJp+'
+    'Gn2st6EfDE/lpqI0V2LAuFnLmUOzaY+iAjpjX6RfpwA2VUBLnhbgTa3EfohnLIvlkt0+w2hJSG'
+    'bCGPh3abIFOZYUK2tPa4VCLmUdEcPBHWniD3HQARDAFKIBY7j/RoPBwxEw5s8FZRkITWzFpfUh'
+    'TOhIru3asYP3fHjPwIz0D0ae5c0nYp8HiNft7m8TZu/GIJklZCnHU+0FWH5henar9rtFI19UAV'
+    'SmLWN6PNjfL7FLggohQpumYvsLDB0xs1LWhREMaSF63n7W2SmAv6rAxULVRZXUBoGve3hAAFPa'
+    'xJCfNki7b98hfOhHMT0AB3hMUeY/QN4IyUmO1JAXZaJIL8w5iBiXZMvhuxxWW9BWLN7fZXP5Tf'
+    'PWW08eEOwovpdwAKTIEUfFdhB6qiuxA1T6hYMBPQvA5OD0+Yl2jTbQxCOrNccCbj",'
+    '"keyMaterialType": "ASYMMETRIC_PUBLIC"},'
+    '"status": "ENABLED",'
+    '"keyId": 826043523,'
+    '"outputPrefixType": "TINK"}]}'
+)
+
+MLDSA44_JWK_SET_KID = (
+    '{"keys":[{"kty":"AKP",'
+    '"pub":"SoO2nIeLNnz4WBpm1QxwxFl1FdkNV7T3x7iELIw08Mrc9bYcpH2AsvKcoGL2T48PKcf'
+    'JHERdZt3v-o8UFEAcGiKjew0D6X2Oa2vHzkUkDixwdlXhSfSPMttDVekMMLWDXNC-_XvhmDO81'
+    '1I19XfigmO9o836WI-tIYRQcDZy3bdKwBNQ7cy40cCiZe-AduLkWZZ8sM5ZrMtUnfqB0shEHIx'
+    'mez4Vijy900w6UOBPhmxpK7AmF-6cyR4TYwhVwulRYnlhMGxuH-U01ctmGxE3nibNu3nlktXPi'
+    'RDrYWNMo35eOkcGzoJoDYt_anvNoX86UzacDkdNzuH5e-79FD9jeP1otjzNb_CwpDrz9yg68_T'
+    '9vzdqKU8Orv-ax-XkOni7jYxHenZ5z09AEI1Sc79B_dmMBYlOKxVWaI-wAeGTpRFd-tIbCqBoG'
+    '2Gljs8bGhwB0yKIAfO7hrM6r1A1dlcHFqkifc9ah6Jw0StF8DV4kHmdIMyJ-Bgkk0GYEMJTQ9R'
+    'cRGNmr09AHBf72qOSkIYurRgKXYr7olUrIjQUJX9wf5-q80SDeF-hsGTAeHQyAkHuXL5ZUEzE4'
+    'LLCjHWtqFXJFu8ApqQ4m59ZtNIAEXsCZ6Gu0dRZCW8UUrzQFFN0xw_tUGI3Uyk9AmxCzA2r2-g'
+    'cMPdjEDQ2fn31LqCn0Sve-KFiWMyAhbcJ-ZQNox8ASu6FydtFcTEjS8c24Vgr5as6ysTgdumh8'
+    'xnQk6hEJdhOCab3dTyOzJTWD9AvL5Wv3cmREIxhsSZwskuMJE8lwtrwK1ZY5hKX3kCNrOxxrOt'
+    '3MtMGDkWvLAlWZPFESz9B3yX-VgKBrmCZo50SjWQXyJV5STK1JrYUWZrtOHDlBDtnHJQGen0XK'
+    'Cn-ZkBZU6x2x-R5kpKGyCyde00GdA6FeyIIBtEB4GBOd3UbrKi1QtRO0HPq2xXjTqgUX6dmWqh'
+    'mKH4dCnmBzOeVwL9flxO2nGb9K4SpOdLBwIoZzh3kQ9T-zfI_uVK2gr12U7TdRptmX89HxMgX8'
+    '-_zY5TP4OK-7PMBNiZL9eCxYL0dskgNleoOOrwTV9awWefWoCr7PPb7rI3KwL5wBImwwYsnKw1'
+    '9Sj9JllFlpc_j5un8zx5aPgl9xruAzb3QgkK_o5naLK2k3qwoRdm4KxXMm3HIcMr3zUf_ofQ_X'
+    'elLzFY5xTkNC8b0gwmZcwHWWWXOMtXCR7yzyoSw7x6jPRBf1auX2WdXSDI9LVTTd2zJCKW_deG'
+    'Q3FMIWSEZvTwRdGpL3wSulm0aCa_PgwI3LFtwwyp78yhkGQrkuKRhCwZwYM65Cafhp9rLehHwx'
+    'P5aaiNFdiwLhZy5lDs2mPogI6Y1-kX6cANlVAS54W4E2txH6IZyyL5ZLdPsNoSUhmwhj4d2myB'
+    'TmWFCtrT2uFQi5lHRHDwR1p4g9x0AEQwBSiAWO4_0aDwcMRMObPBWUZCE1sxaX1IUzoSK7t2rG'
+    'D93x4z8CM9A9GnuXNJ2KfB4jX7e5vE2bvxiCZJWQpx1PtBVh-YXp2q_a7RSNfVAFUpi1jejzY3'
+    'y-xS4IKIUKbpmL7CwwdMbNS1oURDGkhet5-1tkpgL-qwMVC1UWV1AaBr3t4QABT2sSQnzZIu2_'
+    'fIXzoRzE9AAd4TFHmP0DeCMlJjtSQF2WiSC_MOYgYl2TL4bscVlvQVize32Vz-U3z1ltPHhDsK'
+    'L6XcACkyBFHxXYQeqorsQNU-oWDAT0LwOTg9PmJdo020MQjqzXHAm4w",'
+    '"use":"sig","alg":"ML-DSA-44","key_ops":["verify"],"kid":"MTxsgw"}]}'
+)
+
+MLDSA65_KEYSET = (
+    '{"primaryKeyId": 977229134,'
+    '"key": [{'
+    '"keyData": {'
+    '"typeUrl": "type.googleapis.com/google.crypto.tink.JwtMlDsaPublicKey",'
+    '"value": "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'
+    'Qw5MJhTszn8d2RBOH9InsM99z0/0XA==",'
+    '"keyMaterialType": "ASYMMETRIC_PUBLIC"},'
+    '"status": "ENABLED",'
+    '"keyId": 977229134,'
+    '"outputPrefixType": "RAW"}]}'
+)
+
+MLDSA65_JWK_SET = (
+    '{"keys":[{"kty":"AKP",'
+    '"pub":"XP4g5oYJXqH50toqRqxHx-0oXPnNti8nXk5LwvCGQ6bd5uOx2nrkFLV2o_ATN5LcWfX'
+    'UA0gLyGm3xH-fk_f82Tjh-UaE-bRJsfBBqMyKpzFKTjUUWxK4RRLXkblggsWZ6jGRYhR2uvzSj'
+    '9_hUJPLg2dgtDk1HIMKaUVPRQf33wyutSd3VFyInk2M4aGjSf_FcAcQ9M2Kl5TgyDp7vbmcLda'
+    '27byZhgsyZkZTbA8MUbTzIhyHWpPc_sZwFtONVCFKxIXtipZJIlOUpEIeK2mkAjV9vWoB8eFff'
+    'ZTShHr4oOfXx5GVzbgofVAOm-jRmOIjravNk9b9FB92t8KkF-MdrIcB_M1Nvw66f7mspl_1EdH'
+    '6ty_657r_yci7F3gdSh2FvOSopLrwdq0Dj1RMKF-6XpW8buXHTC9hzsMKE6nLjvUIUpyFiQmiE'
+    'oztr3ForADHeSfPRalmGxA4r_SmdMlHffKlpzZ7rHJLQOkGdaLCXEjOYXSCrIC1Ediaaphekqr'
+    'hucw5hV43PrGC8UVLSdOzXi-07pp0OVeRuafZC6zWZ6_i8NB5kIDxCMZifMvaYaoVg-9iwfzsp'
+    'urfU1cTuPgcRlX1ykLsxcIiCvwQL1r_ge50aYXlbyKjlCbNclIk1YIrQstIRLaHV-RijxSq7Cw'
+    '8HU-k3bQHvPcs5t3CLVqM7fWZ8Bs3VF7BeMsfcDKxA11mnEKhxep5KWG901CdsuYQp0JFfdZC-'
+    '97FQbKZR16a_M0gBn-K9j8zVuGv0eh8fEcqChOep0jlbEwn-bbKbULTX55oSff-xvBE26MVnh7'
+    'xO3aw_afnfgARvKd3cAkqeDamp62xQvIPzHU6xmaGKVohSGeeJfvRbM-Kov-Khnywjtgsck-TJ'
+    '_K4deqHET01t-HbKTYeCpV3WJVI9YjEu07GA0Y-oFX-N6u5wI5juSCvKMcX3C8U8B_HSIRVYHc'
+    'foItpVs5CzaaisqyEbEdK8RLwQZHksHKsFByCwdLL_nb2CYZgudH-UZqzrkIOEwl4nvPQNmpAY'
+    'c2kABdJT4v-JL9bvqzjUtPfR_HNCrFKv7zYqKmoFR49wJ8_a_si2xvUpvpRgIqWNsCqaLr8P5R'
+    'OdmgjGJ5D7x5g9yTCDhCNSoSBgqOh2pFStsYIUa_dJE8RRwVuSLspDtVJhUaG97veRHgnnhyQt'
+    'G-3HG_07oEvsE4DmDcxxv4AzKUfn_Pnx7iQFpebuqgXFPDn6h_SM2VDABxk3SijsWMK45V_MCM'
+    'aKEf8dF4te-ydRygyZ7lEyd2vwSRhnGG_3pyX90LjdiZES5JhaXoe4uTSXvnd2ubLlLCZg3a5b'
+    'W4xTQM7UT0e_ptvZwSlz2_uRHMIYQiqihmwAjBzsDvmRdeErvexwgxAOcVlsaa_Xa2IgWfrBHb'
+    'hAvj6-IBE-IFaybY86PFAvu-jDHmLQguIrVKQLtppsnyC97eHfgm7ynzar1H30TgMTNPnGmmuM'
+    'xBmcl7USSIIc5LemV06NLBCNi0gQW5XL9Yp0zZPePzQdPQ4CQJVMfmNfQc_xeEauqkZJou1Wcf'
+    'bwVZnnqsWjGxC2nuhdJyASS6maePBii0hCvaGQqs_HfLUenSnsPITDxmNHl_ITA_yY7Hgc4HqH'
+    '2ZSx1FUTny6KciP7LzRW_Yc57LnOPqRUgqOVMooFGPRn9qwzLzG4Nz83_acvzgz_03H5HtflUW'
+    'f9ObdWwL74qS82IGCs32IT65-QlNiu5Nuh1APmXAk-0jttF6lX-Vf3XbSaDldRyt7J6mP-rscf'
+    'XiXMwJNAfZBhV1mlafYGaBsUoCCw5feUMHDBcW5E5R8-3JfvoSBJd02H8x0mhNiOeXtfWSAKUL'
+    'FghZnPsBoQ66SKxqPct-ZmJraQidhKsJu47i-b3-lLxA536MxgjYDmWmXjnHRvYLPPKt5x_iWf'
+    'CNx3P0GYpdeLq-EgwIoSKoevKXzGqmPPm8ubQWxn-V5uhW9VkJFoBzNDBz3nbVsKP_A_39VS8V'
+    '39BweaDpCUHDznNOdeHQP-qZUA5sGP_XQbAP5yO7XnvI6Z9rIFr8mIKdg6RmJhZZQlYoMth5Uj'
+    'E6fqRxyZdcQelhgxvEhq2vXltSB9vPe4Urhqigr6x0qbz7D2FlqFmn2VE7mVA0UZLDjIZHTCAp'
+    'io_Dpm7i6yD7Pw71B0BxI3UKm6elorGYh3MtUQP-6GuGy1KyiBa0AyKaQZ3HS-qbSl7ZU3Ut3E'
+    'tHc58d1L98hLdrPVt2C8MIiGXp2BSLS1oCyWaWVHyKFCYllCn9c5a7C3fWqBRBqAE8MglLxVGk'
+    'xbjhdKCkePBTiSEIoqyjJdAmYuAalGqXoiCiyf51oE4dZMRkN45H_INojRorO3Wp2WJmf8JQzf'
+    'hZyMveIq4d6S1eRd0tJ6XGurcl4adqi5k9gRUv4UbNBXwKf2YW5spa-x_Z4VCEClTx_pao8GwH'
+    'OZ08jyn_eASxDEZQsZXmtxO0XAzfPdvw1vlWGDN9Z5Kn2PF_2outnDXawEEEZ2WR2DlQXvUwAS'
+    'Y7_IM9aTyyQ5El3BbzZFAPSoFeRGY3LHm4nduCVTpRRh32u7TkdBbceVqKRMwgjNkMOTCYU7M5'
+    '_HdkQTh_SJ7DPfc9P9Fw",'
+    '"use":"sig","alg":"ML-DSA-65","key_ops":["verify"]}]}'
+)
+
+MLDSA87_KEYSET = (
+    '{"primaryKeyId": 1983981627,'
+    '"key": [{'
+    '"keyData": {'
+    '"typeUrl": "type.googleapis.com/google.crypto.tink.JwtMlDsaPublicKey",'
+    '"value": "EAMaoBQz44CZmX1hNVxlFyU7KrBLzxVeAb9Zg2hP0TDNQLioA3VX6lqKgs92IM93'
+    '/cBZCGB6j3eik5aGMU/tgnZSdaKm1yoy0y6HeLHfAzHSTvCxKYce+Pq8iRRbUTHDDm0ZikUnx2'
+    '0IE9Wf0y0Ya9BQTAUaWiZ8Evj2ZKlo1JKGQrAVBzIbJTILCj/jXgUu46hLAOofOgy8EYj5IXvY'
+    '7e6ldOyZJKK2zQEG8gBveDwI6Bf8stdj3JIj6hDQESXMimWR99Y4vMQlV7vFisXBLCPWGdlqh4'
+    'DdxF7zyIaYHEvvzJYlKOUX/U6j4WiT4n29k6eObxchkWc7UXPYmvkw0IteS97HDXV0Mf1Hnsz3'
+    'QJ1qh9ksWVVdkud1FL0DVUq6MK+iFs+j3T0kMSF9AypBcSZLT/OSi0/SXbmJ7p9WJtl+/V8rwP'
+    'sWkPLUJ9vMNOfRjVhpa7f3inoPGuaIKm4WUDHT1ZvDaltdH3cdSKK2LY4dddydUKOyfE8rmfpw'
+    'jDvR7HAhtz/PZHcZJVCeTV0Sfre/zcqb6GpgtaKpcJPc0TdEBnJ4O92BvyEGmotrgKtj6aAeIW'
+    'pWmmiaIbGJsQWvJEyBJGp8tJY5coMH6dH+wgjGL8yfKmxe3UqVoX1TUSgfmI64UfY72RhlXRhT'
+    'aoKs8EktbknJNTIcFyHzUly+V9J9YtqvDT0TNeQMsklEpMVr1azZtQlVABxOGAfTuB/5kBl5qY'
+    '/Nh8OcGIGAA2hZ8YPW8sdlsPqzmhwqejumFoYjQpPtTF6MrU6vx/PRbulT7UdRbhBbmD55tz5U'
+    'NutGeBfyvQmWBt1KjaktEg3YphyyHw6y6kmAN0TKLN70/vzseS2kTQQeeDdSCG8oUASbVJs03e'
+    'BK2eDw2HoHWNo8eOcmO0MWTW5Fk8zeQxfknmvKGqhbC8OmGN1pVb7rMmM4W3ytLGcarGxYBDFX'
+    '44f3ZzLGALf/QgLciwVlk3eWjA8Ph8SU4nbK840DSYh1b2Pc9fonrLa7yfBYUgBPa9qF/R7iLc'
+    'tkcsp1ZuDtyzf+3+X/4Higba534zVaXptvPq2X4QZ2u9Bd+h0E+8frRP3ATUnnw6WoMNV/0lZg'
+    'ewPw8Fyhq9y4mGXfO7MEEs4ZJBWKBQygkxSfgIofn0LVpyQ9DXepX0Oy9GCynLG8Pz/G0r0jcj'
+    'xlao4MgiBRtxV6xXrVeJuCw6cdT/3uHOrFDTupajnjtVifjb/iMuubLcSSUMPxkHX6yrag4rTc'
+    '21Lpm8KQ482ImL3oRqqV9wCJWsVC9VtEhvva9fDwjVBqVlHh9mHnTq7GN4leH1BbTO4BNJ8nFG'
+    '+u3oa736Ny+anOSDZqZaydBgjnQrx+13z0I5lDt0gg0cZjwqE9JCdbFy9fJrzBCn0gLBuCEpC2'
+    'cD7TJJQtOGARIL4OenBXH5OnAUfKH2QWWHuT6/Wm5KKCAbE2pCC1FiSMpHM2n4lcDqXxsDqq48'
+    'V1hN42SsTz6iyj4KAbaaBiaX9jdyArtCnaY3thufKyd8gIZvIKJS+70N8zM8/qEa27ZEqVMvQQ'
+    'hcsVlOlrWhHjSxoLTaRFL6fYPRGOC7XwD0D8rJo6iFAAxnKgCcyhwy3j+j3evZyw9tFKzNaEJv'
+    'pQZ+v3J2JuxaL0c31nvd3pLOWcxIMpCq3oqKTDmQ7CYU78LycnnFjQ9njhiScy268BcFtpCaNd'
+    '0qxJqEnL7wk2Ff2fq6tEHjJ1h4y6NRFGV88qj+pDI0st2KJVAUIqW6vcjSbAAJnfU59o31kDrm'
+    '9U4qagiFXpE1g38uC4CmiSI09AAH/xnrsHEeG3168UYoj38aHLHD8TqVC1R0V7SE2d4OTob/95'
+    '596vjWuuO+VffmSY/q6DMUT/q4dOzKCduJfaNERaVcC5cNC9bsNM/3MUzAhQQZAZJVhRWSwoAh'
+    '+bi6lOD2j+1e9omfgqGFmQFx0dA12J50YDmsh5oS+zSF+5LowWmUyJAuk3rvxpJVkf6rhmjnvG'
+    'wgPSH+FG902ct2pLQzHf4qGHZBWtSmVMlpPBpZI0HvuyxWVSJW/3NMkrvHTRfidI+pr3YW7KuM'
+    'JNzaPBBs3xZb+tpFsCWUMS9A1ieovgHOGzEJxVrMkuHzo7g9l9nXGsBevxnFGa44DOzbvqkrJd'
+    'IPXv+9ulCiQij1awYUO205w8RlfauQWSxIXH8rGfWHTyFrURUiORJnuMMDLy4ciV68ZX3BbC1u'
+    'UfjhVdUtqx9CWGHA/7/WyFYWudHdKHL8FNLvwNM1t+l86u06RogffabQ6bVPcx44aBn60MiWvn'
+    'X/xUgNYVS6uGgJZE6VraZNh56pKYdBucxrPQWPre/CRn+zDnEIwGiC2reIpYituz+hpRwdDqpx'
+    'IwBsj5zH1xxKb5NSiayDsZ/zYHKdlvBbuvfU7Aivi6rKIehssFYHpqxafZvt4LqgD546K0nvD4'
+    'ut4tUi+zqiM2r+XFpN9dkn/uSmXKKH5XWkUFCZRKDTrfGTzBEmnBCSA+7GyP2Wv+C8oQAH1Get'
+    'Ay13Uibn1a7aKMAfJnRBbji1ffgpnOmE0v6sNllREW1bxXGN4wI3wwcit3D2SRKxq/kD8HwLT3'
+    'qughK8bO28vH4ABlfj3Uu+eYez2UUNdq6vx3zS8qh/zaKqSB65xlVEpp2ym59AkIOm+X9+dTiS'
+    'tXAE5NvFsJPk/7jB26W3opqX2jNjr6wzV5JX0+/FE4a1a5r9LmSq95wCzuCp+Hm/o9qN6FpJRV'
+    'DhocRv1D1mOM7OHC2vrg2J4STCxyDRkH2ZAvZeUkVhDy/EdWIvD8lJMf7w4EBIjAOwBVTyFsYC'
+    'posvrEaPTyCW7l8HrrIRhiHXE8/wv86kFncPCVSk1HBTHlwdCHsygWMNUWtvNy64V+CY+Q/Sr3'
+    'IJusI9okLyQsr9NzUVVFV0u86tASW/mfThkJ3jzU3gp+eEpka2NQTyFVOV06Od/bvsTsiPQbH8'
+    '9qq9kjVBWAMtnQ9eiQZqF59PWmflJDVhZykfHAOcJkwfYjSHuFFDcmtBXMEYkTwRT6u8mtTOmn'
+    'm2NweNjqrdNGqszGd15RDucPo/XJDeRhXqqDP0gQR2mXSoboV9R9rKpn0gBirKXw6U89bTzdIr'
+    'Ro7CPuiLLFmz+JJNXHCB8Hjv9CAdfFqT6od7PyXJD3XdJJ0jrauMRPlmCYMCKVkrGdJEYoeqcy'
+    'wGcxIa0ogykVB/3B/ZAqZL5F+NlEZniOnlJjhx9R6Rs4hbdGbsn6V5XIAv+qgHmfEJ/9p4hv/d'
+    'Ub6YUDEdboKSD8YQkxEZ6xmBwPBsZhRA6cUj0NUOf9Qx5mIcn6ZOJeoWYMESbe7fNPLr8ulH/k'
+    'IUsrKTk8AQnLbdfZb9S/dOvuF3h59yJGf3Nif+3C0VAZzKmPHAovqRWkqDQPD2HRhrmApW9NaM'
+    'yDWeyHMdBC6e5T/jZtmhDP0LuYIZy5q1aD4HVv86N7L1kT4tFHkdCN9A7L1dgKrfiT2vo=",'
+    '"keyMaterialType": "ASYMMETRIC_PUBLIC"},'
+    '"status": "ENABLED",'
+    '"keyId": 1983981627,'
+    '"outputPrefixType": "RAW"}]}'
+)
+
+MLDSA87_JWK_SET = (
+    '{"keys":[{"kty":"AKP",'
+    '"pub":"M-OAmZl9YTVcZRclOyqwS88VXgG_WYNoT9EwzUC4qAN1V-paioLPdiDPd_3AWQhgeo9'
+    '3opOWhjFP7YJ2UnWiptcqMtMuh3ix3wMx0k7wsSmHHvj6vIkUW1Exww5tGYpFJ8dtCBPVn9MtG'
+    'GvQUEwFGlomfBL49mSpaNSShkKwFQcyGyUyCwo_414FLuOoSwDqHzoMvBGI-SF72O3upXTsmSS'
+    'its0BBvIAb3g8COgX_LLXY9ySI-oQ0BElzIplkffWOLzEJVe7xYrFwSwj1hnZaoeA3cRe88iGm'
+    'BxL78yWJSjlF_1Oo-Fok-J9vZOnjm8XIZFnO1Fz2Jr5MNCLXkvexw11dDH9R57M90CdaofZLFl'
+    'VXZLndRS9A1VKujCvohbPo909JDEhfQMqQXEmS0_zkotP0l25ie6fVibZfv1fK8D7FpDy1Cfbz'
+    'DTn0Y1YaWu394p6DxrmiCpuFlAx09Wbw2pbXR93HUiiti2OHXXcnVCjsnxPK5n6cIw70exwIbc'
+    '_z2R3GSVQnk1dEn63v83Km-hqYLWiqXCT3NE3RAZyeDvdgb8hBpqLa4CrY-mgHiFqVppomiGxi'
+    'bEFryRMgSRqfLSWOXKDB-nR_sIIxi_MnypsXt1KlaF9U1EoH5iOuFH2O9kYZV0YU2qCrPBJLW5'
+    'JyTUyHBch81JcvlfSfWLarw09EzXkDLJJRKTFa9Ws2bUJVQAcThgH07gf-ZAZeamPzYfDnBiBg'
+    'ANoWfGD1vLHZbD6s5ocKno7phaGI0KT7UxejK1Or8fz0W7pU-1HUW4QW5g-ebc-VDbrRngX8r0'
+    'JlgbdSo2pLRIN2KYcsh8OsupJgDdEyize9P787HktpE0EHng3UghvKFAEm1SbNN3gStng8Nh6B'
+    '1jaPHjnJjtDFk1uRZPM3kMX5J5ryhqoWwvDphjdaVW-6zJjOFt8rSxnGqxsWAQxV-OH92cyxgC'
+    '3_0IC3IsFZZN3lowPD4fElOJ2yvONA0mIdW9j3PX6J6y2u8nwWFIAT2vahf0e4i3LZHLKdWbg7'
+    'cs3_t_l_-B4oG2ud-M1Wl6bbz6tl-EGdrvQXfodBPvH60T9wE1J58OlqDDVf9JWYHsD8PBcoav'
+    'cuJhl3zuzBBLOGSQVigUMoJMUn4CKH59C1ackPQ13qV9DsvRgspyxvD8_xtK9I3I8ZWqODIIgU'
+    'bcVesV61XibgsOnHU_97hzqxQ07qWo547VYn42_4jLrmy3EklDD8ZB1-sq2oOK03NtS6ZvCkOP'
+    'NiJi96EaqlfcAiVrFQvVbRIb72vXw8I1QalZR4fZh506uxjeJXh9QW0zuATSfJxRvrt6Gu9-jc'
+    'vmpzkg2amWsnQYI50K8ftd89COZQ7dIINHGY8KhPSQnWxcvXya8wQp9ICwbghKQtnA-0ySULTh'
+    'gESC-DnpwVx-TpwFHyh9kFlh7k-v1puSiggGxNqQgtRYkjKRzNp-JXA6l8bA6quPFdYTeNkrE8'
+    '-oso-CgG2mgYml_Y3cgK7Qp2mN7YbnysnfICGbyCiUvu9DfMzPP6hGtu2RKlTL0EIXLFZTpa1o'
+    'R40saC02kRS-n2D0Rjgu18A9A_KyaOohQAMZyoAnMocMt4_o93r2csPbRSszWhCb6UGfr9ydib'
+    'sWi9HN9Z73d6SzlnMSDKQqt6Kikw5kOwmFO_C8nJ5xY0PZ44YknMtuvAXBbaQmjXdKsSahJy-8'
+    'JNhX9n6urRB4ydYeMujURRlfPKo_qQyNLLdiiVQFCKlur3I0mwACZ31OfaN9ZA65vVOKmoIhV6'
+    'RNYN_LguApokiNPQAB_8Z67BxHht9evFGKI9_Ghyxw_E6lQtUdFe0hNneDk6G__eefer41rrjv'
+    'lX35kmP6ugzFE_6uHTsygnbiX2jREWlXAuXDQvW7DTP9zFMwIUEGQGSVYUVksKAIfm4upTg9o_'
+    'tXvaJn4KhhZkBcdHQNdiedGA5rIeaEvs0hfuS6MFplMiQLpN678aSVZH-q4Zo57xsID0h_hRvd'
+    'NnLdqS0Mx3-Khh2QVrUplTJaTwaWSNB77ssVlUiVv9zTJK7x00X4nSPqa92FuyrjCTc2jwQbN8'
+    'WW_raRbAllDEvQNYnqL4BzhsxCcVazJLh86O4PZfZ1xrAXr8ZxRmuOAzs276pKyXSD17_vbpQo'
+    'kIo9WsGFDttOcPEZX2rkFksSFx_Kxn1h08ha1EVIjkSZ7jDAy8uHIlevGV9wWwtblH44VXVLas'
+    'fQlhhwP-_1shWFrnR3Shy_BTS78DTNbfpfOrtOkaIH32m0Om1T3MeOGgZ-tDIlr51_8VIDWFUu'
+    'rhoCWROla2mTYeeqSmHQbnMaz0Fj63vwkZ_sw5xCMBogtq3iKWIrbs_oaUcHQ6qcSMAbI-cx9c'
+    'cSm-TUomsg7Gf82BynZbwW7r31OwIr4uqyiHobLBWB6asWn2b7eC6oA-eOitJ7w-LreLVIvs6o'
+    'jNq_lxaTfXZJ_7kplyih-V1pFBQmUSg063xk8wRJpwQkgPuxsj9lr_gvKEAB9RnrQMtd1Im59W'
+    'u2ijAHyZ0QW44tX34KZzphNL-rDZZURFtW8VxjeMCN8MHIrdw9kkSsav5A_B8C096roISvGztv'
+    'Lx-AAZX491LvnmHs9lFDXaur8d80vKof82iqkgeucZVRKadspufQJCDpvl_fnU4krVwBOTbxbC'
+    'T5P-4wdult6Kal9ozY6-sM1eSV9PvxROGtWua_S5kqvecAs7gqfh5v6PajehaSUVQ4aHEb9Q9Z'
+    'jjOzhwtr64NieEkwscg0ZB9mQL2XlJFYQ8vxHViLw_JSTH-8OBASIwDsAVU8hbGAqaLL6xGj08'
+    'glu5fB66yEYYh1xPP8L_OpBZ3DwlUpNRwUx5cHQh7MoFjDVFrbzcuuFfgmPkP0q9yCbrCPaJC8'
+    'kLK_Tc1FVRVdLvOrQElv5n04ZCd481N4KfnhKZGtjUE8hVTldOjnf277E7Ij0Gx_PaqvZI1QVg'
+    'DLZ0PXokGahefT1pn5SQ1YWcpHxwDnCZMH2I0h7hRQ3JrQVzBGJE8EU-rvJrUzpp5tjcHjY6q3'
+    'TRqrMxndeUQ7nD6P1yQ3kYV6qgz9IEEdpl0qG6FfUfayqZ9IAYqyl8OlPPW083SK0aOwj7oiyx'
+    'Zs_iSTVxwgfB47_QgHXxak-qHez8lyQ913SSdI62rjET5ZgmDAilZKxnSRGKHqnMsBnMSGtKIM'
+    'pFQf9wf2QKmS-RfjZRGZ4jp5SY4cfUekbOIW3Rm7J-leVyAL_qoB5nxCf_aeIb_3VG-mFAxHW6'
+    'Ckg_GEJMRGesZgcDwbGYUQOnFI9DVDn_UMeZiHJ-mTiXqFmDBEm3u3zTy6_LpR_5CFLKyk5PAE'
+    'Jy23X2W_Uv3Tr7hd4efciRn9zYn_twtFQGcypjxwKL6kVpKg0Dw9h0Ya5gKVvTWjMg1nshzHQQ'
+    'unuU_42bZoQz9C7mCGcuatWg-B1b_Ojey9ZE-LRR5HQjfQOy9XYCq34k9r6",'
+    '"use":"sig","alg":"ML-DSA-87","key_ops":["verify"]}]}'
+)
+
 
 class JwkSetConverterTest(parameterized.TestCase):
 
@@ -386,7 +720,11 @@ class JwkSetConverterTest(parameterized.TestCase):
       ('PS384_RAW', PS384_KEYSET, PS384_JWK_SET),
       ('PS512_RAW', PS512_KEYSET, PS512_JWK_SET),
       ('PS256_TINK', PS256_KEYSET_TINK, PS256_JWK_SET_KID),
-      ('TWO_KEYS', KEYSET_WITH_TWO_KEYS, JWK_SET_WITH_TWO_KEYS)
+      ('TWO_KEYS', KEYSET_WITH_TWO_KEYS, JWK_SET_WITH_TWO_KEYS),
+      ('MLDSA44_RAW', MLDSA44_KEYSET, MLDSA44_JWK_SET),
+      ('MLDSA44_TINK', MLDSA44_KEYSET_TINK, MLDSA44_JWK_SET_KID),
+      ('MLDSA65_RAW', MLDSA65_KEYSET, MLDSA65_JWK_SET),
+      ('MLDSA87_RAW', MLDSA87_KEYSET, MLDSA87_JWK_SET),
   ])
   def test_convert_from_jwt_key(self, tink_keyset, expected_jwk_set):
     keyset_handle = tink.json_proto_keyset_format.parse_without_secret(
@@ -395,18 +733,24 @@ class JwkSetConverterTest(parameterized.TestCase):
     jwk_set = jwt.jwk_set_from_public_keyset_handle(keyset_handle)
     self.assertEqual(jwk_set, expected_jwk_set)
 
-  @parameterized.named_parameters([('ES256_RAW', ES256_JWK_SET),
-                                   ('ES384_RAW', ES384_JWK_SET),
-                                   ('ES512_RAW', ES512_JWK_SET),
-                                   ('ES256_TINK', ES256_JWK_SET_KID),
-                                   ('RS256_RAW', RS256_JWK_SET),
-                                   ('RS384_RAW', RS384_JWK_SET),
-                                   ('RS512_RAW', RS512_JWK_SET),
-                                   ('RS256_TINK', RS256_JWK_SET_KID),
-                                   ('PS256_RAW', RS256_JWK_SET),
-                                   ('PS384_RAW', RS384_JWK_SET),
-                                   ('PS512_RAW', RS512_JWK_SET),
-                                   ('PS256_TINK', RS256_JWK_SET_KID)])
+  @parameterized.named_parameters([
+      ('ES256_RAW', ES256_JWK_SET),
+      ('ES384_RAW', ES384_JWK_SET),
+      ('ES512_RAW', ES512_JWK_SET),
+      ('ES256_TINK', ES256_JWK_SET_KID),
+      ('RS256_RAW', RS256_JWK_SET),
+      ('RS384_RAW', RS384_JWK_SET),
+      ('RS512_RAW', RS512_JWK_SET),
+      ('RS256_TINK', RS256_JWK_SET_KID),
+      ('PS256_RAW', RS256_JWK_SET),
+      ('PS384_RAW', RS384_JWK_SET),
+      ('PS512_RAW', RS512_JWK_SET),
+      ('PS256_TINK', RS256_JWK_SET_KID),
+      ('MLDSA44_RAW', MLDSA44_JWK_SET),
+      ('MLDSA44_TINK', MLDSA44_JWK_SET_KID),
+      ('MLDSA65_RAW', MLDSA65_JWK_SET),
+      ('MLDSA87_RAW', MLDSA87_JWK_SET),
+  ])
   def test_convert_jwk_set_to_public_keyset_handle_and_back(self, jwk_set):
     keyset_handle = jwt.jwk_set_to_public_keyset_handle(jwk_set)
     output_jwk_set = jwt.jwk_set_from_public_keyset_handle(keyset_handle)
@@ -800,6 +1144,127 @@ class JwkSetConverterTest(parameterized.TestCase):
     # PSS
     jwk_set = jwk_set.replace('"alg":"RS256"', '"alg":"PS256"')
     with self.assertRaises(tink.TinkError):
+      jwt.jwk_set_to_public_keyset_handle(jwk_set)
+
+  def test_ml_dsa_without_use_and_key_ops_to_keyset_handle_success(self):
+    # Remove the "use" and "key_ops" properties from the JWK set.
+    parsed_jwk_set = json.loads(MLDSA44_JWK_SET)
+    del parsed_jwk_set['keys'][0]['use']
+    del parsed_jwk_set['keys'][0]['key_ops']
+    jwk_set = json.dumps(parsed_jwk_set)
+
+    keyset_handle = jwt.jwk_set_to_public_keyset_handle(jwk_set)
+    output_jwk_set = jwt.jwk_set_from_public_keyset_handle(keyset_handle)
+    self.assertEqual(output_jwk_set, MLDSA44_JWK_SET)
+
+  def test_ml_dsa_with_unknown_property_keyset_handle_success(self):
+    # Add an unknown property to the JWK set.
+    parsed_jwk_set = json.loads(MLDSA44_JWK_SET)
+    parsed_jwk_set['keys'][0]['unknown'] = 1234
+    jwk_set = json.dumps(parsed_jwk_set)
+
+    keyset_handle = jwt.jwk_set_to_public_keyset_handle(jwk_set)
+    output_jwk_set = jwt.jwk_set_from_public_keyset_handle(keyset_handle)
+    self.assertEqual(output_jwk_set, MLDSA44_JWK_SET)
+
+  def test_mldsa_private_key_to_public_keyset_handle_fails(self):
+    # Example from https://datatracker.ietf.org/doc/html/rfc9964#appendix-A.1
+    jwk_set = (
+        '{"keys":[{'
+        '"kid":"T4xl70S7MT6Zeq6r9V9fPJGVn76wfnXJ21-gyo0Gu6o",'
+        '"kty":"AKP",'
+        '"alg":"ML-DSA-44",'
+        '"pub":"unH59k4RuutY-pxvu24U5h8YZD2rSVtHU5qRZsoBmBMcRPgmu9VuNOVdteXi'
+        '1zNIXjnqJg_GAAxepLqA00Vc3lO0bzRIKu39VFD8Lhuk8l0V-cFEJC-zm7UihxiQMMUEmOFx'
+        'e3x1ixkKZ0jqmqP3rKryx8tSbtcXyfea64QhT6XNje2SoMP6FViBDxLHBQo2dwjRls0k5a-X'
+        'SQSu2OTOiHLoaWsLe8pQ5FLNfTDqmkrawDEdZyxr3oSWJAsHQxRjcIiVzZuvwxYy1zl2STiP'
+        '2vy_fTBaPemkleynQzqPg7oPCyXEE8bjnJbrfWkbNNN8438e6tHPIX4l7zTuzz98YPhLjt_d'
+        '6EBdT4MldsYe-Y4KLyjaGHcAlTkk9oa5RhRwW89T0z_t1DSO3dvfKLUGXh8gd1BD6Fz5Mfgp'
+        'F5NjoafnQEqDjsAAhrCXY4b-Y3yYJEdX4_dp3dRGdHG_rWcPmgX4JG7lCnser4f8QGnDriqi'
+        'AzJYEXeS8LzUngg_0bx0lqv_KcyU5IaLISFO0xZSU5mmEPvdSoDnyAcV8pV44qhLtAvd29n0'
+        'ehG259oRihtljTWeiu9V60a1N2tbZVl5mEqSK-6_xZvNYA1TCdzNctvweH24unV7U3wer9XA'
+        '9Q6kvJWDVJ4oKaQsKMrCSMlteBJMRxWbGK7ddUq6F7GdQw-3j2M-qdJvVKm9UPjY9rc1lPgo'
+        'l25-oJxTu7nxGlbJUH-4m5pevAN6NyZ6lfhbjWTKlxkrEKZvQXs_Yf6cpXEwpI_ZJeriq1UC'
+        '1XHIpRkDwdOY9MH3an4RdDl2r9vGl_IwlKPNdh_5aF3jLgn7PCit1FNJAwC8fIncAXgAlgcX'
+        'IpRXdfJk4bBiO89GGccSyDh2EgXYdpG3XvNgGWy7npuSoNTE7WIyblAk13UQuO4sdCbMIuri'
+        'CdyfE73mvwj15xgb07RZRQtFGlFTmnFcIdZ90zDrWXDbANntv7KCKwNvoTuv64bY3HiGbj-N'
+        'Q-U9eMylWVpvr4hrXcES8c9K3PqHWADZC0iIOvlzFv4VBoc_wVflcOrL_SIoaNFCNBAZZq-2'
+        'v5lAgpJTqVOtqJ_HVraoSfcKy5g45p-qULunXj6Jwq21fobQiKubBKKOZwcJFyJD7F4ACKXO'
+        'rz-HIvSHMCWW_9dVrRuCpJw0s0aVFbRqopDNhu446nqb4_EDYQM1tTHMozPd_jKxRRD0sH75'
+        'X8ZoToxFSpLBDbtdWcenxj-zBf6IGWfZnmaetjKEBYJWC7QDQx1A91pJVJCEgieCkoIfTqke'
+        'QuePpIyu48g2FG3P1zjRF-kumhUTfSjo5qS0YiZQy0E1BMs6M11EvuxXRsHClLHoy5nLYI2S'
+        'j4zjVjYyxSHyPRPGGo9hwB34yWxzYNtPPGiqXS_dNCpi_zRZwRY4lCGrQ-hYTEWIK1Dm5Olt'
+        'tvC4_eiQ1dv63NiGkLRJ5kJA3bICN0fzCDY-MBqnd1cWn8YVBijVkgtaoascjL9EywDgJdeH'
+        'nXK0eeOvUxHHhXJVkNqcibn8O4RQdpVU60TSA-uiu675ytIjcBHC6kTv8A8pmkj_4oypPd-F'
+        '92YIJC741swkYQoeIHj8rE-ThcMUkF7KqC5VORbZTRp8HsZSqgiJcIPaouuxd1-8Rxrid3fX'
+        'kE6p8bkrysPYoxWEJgh7ZFsRCPDWX-yTeJwFN0PKFP1j0F6YtlLfK5wv-c4F8ZQHA_-yc_gO'
+        'Dicy7KmWDZgbTP07e7gEWzw4MFRrndjbDQ",'
+        '"priv":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"'
+        '}]}'
+    )
+    with self.assertRaisesRegex(
+        tink.TinkError, 'importing ML DSA private keys is not implemented'
+    ):
+      jwt.jwk_set_to_public_keyset_handle(jwk_set)
+
+  def test_ml_dsa_without_alg_fails(self):
+    # Remove the "alg" property from the JWK set.
+    parsed_jwk_set = json.loads(MLDSA44_JWK_SET)
+    del parsed_jwk_set['keys'][0]['alg']
+    jwk_set = json.dumps(parsed_jwk_set)
+
+    with self.assertRaisesRegex(tink.TinkError, 'invalid JWK:.*'):
+      jwt.jwk_set_to_public_keyset_handle(jwk_set)
+
+  def test_ml_dsa_without_kty_fails(self):
+    # Remove the "kty" property from the JWK set.
+    parsed_jwk_set = json.loads(MLDSA44_JWK_SET)
+    del parsed_jwk_set['keys'][0]['kty']
+    jwk_set = json.dumps(parsed_jwk_set)
+
+    with self.assertRaisesRegex(tink.TinkError, 'invalid kty'):
+      jwt.jwk_set_to_public_keyset_handle(jwk_set)
+
+  def test_ml_dsa_with_small_pub_value_fails(self):
+    jwk_set = (
+        '{"keys":[{'
+        '"kid":"T4xl70S7MT6Zeq6r9V9fPJGVn76wfnXJ21-gyo0Gu6o",'
+        '"kty":"AKP",'
+        '"alg":"ML-DSA-44",'
+        '"pub":"DAdMM4zGMHdkzufqItc-4x6QZNMO3QtN2wGPNzkuSyE"'
+        '}]}'
+    )
+    handle = jwt.jwk_set_to_public_keyset_handle(jwk_set)
+    with self.assertRaisesRegex(
+        tink.TinkError, 'Invalid JWT ML-DSA public key size.*'
+    ):
+      handle.primitive(jwt.JwtPublicKeyVerify)
+
+  def test_ml_dsa_with_invalid_kty_fails(self):
+    # Change the "kty" property to "RSA".
+    parsed_jwk_set = json.loads(MLDSA44_JWK_SET)
+    parsed_jwk_set['keys'][0]['kty'] = 'RSA'
+    jwk_set = json.dumps(parsed_jwk_set)
+
+    with self.assertRaisesRegex(tink.TinkError, 'invalid kty'):
+      jwt.jwk_set_to_public_keyset_handle(jwk_set)
+
+  def test_ml_dsa_with_invalid_use_fails(self):
+    # Change the "use" property to "invalid".
+    parsed_jwk_set = json.loads(MLDSA44_JWK_SET)
+    parsed_jwk_set['keys'][0]['use'] = 'invalid'
+    jwk_set = json.dumps(parsed_jwk_set)
+
+    with self.assertRaisesRegex(tink.TinkError, 'invalid use'):
+      jwt.jwk_set_to_public_keyset_handle(jwk_set)
+
+  def test_ml_dsa_with_invalid_key_ops_fails(self):
+    # Change the "key_ops" property to "invalid".
+    parsed_jwk_set = json.loads(MLDSA44_JWK_SET)
+    parsed_jwk_set['keys'][0]['key_ops'] = ['invalid']
+    jwk_set = json.dumps(parsed_jwk_set)
+
+    with self.assertRaisesRegex(tink.TinkError, 'invalid key_ops'):
       jwt.jwk_set_to_public_keyset_handle(jwk_set)
 
   def test_jwk_set_to_public_keyset_handle_with_invalid_json_raises_tink_error(
