@@ -114,6 +114,21 @@ class StreamingAeadWrapperTest(parameterized.TestCase):
       es.write(plaintext)
       es.close()
 
+  def test_decrypt_with_bad_read_bytes_io_fails(self):
+    keyset_handle = tink.new_keyset_handle(TEMPLATE)
+    primitive = keyset_handle.primitive(streaming_aead.StreamingAead)
+    plaintext = b'plaintext'
+    aad = b'associated_data'
+    ciphertext_dest = bytes_io.BytesIOWithValueAfterClose()
+    with primitive.new_encrypting_stream(ciphertext_dest, aad) as es:
+      es.write(plaintext)
+    ciphertext = ciphertext_dest.value_after_close()
+
+    ciphertext_src = cast(BinaryIO, bytes_io.BadReadBytesIO(ciphertext))
+    with self.assertRaises(tink.TinkError):
+      with primitive.new_decrypting_stream(ciphertext_src, aad) as ds:
+        ds.read()
+
   def test_encrypt_decrypt_with_slow_readable_raw_bytes_success(self):
     keyset_handle = tink.new_keyset_handle(TEMPLATE)
     primitive = keyset_handle.primitive(streaming_aead.StreamingAead)

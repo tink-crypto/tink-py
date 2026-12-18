@@ -62,6 +62,7 @@ class FileObjectAdapter(tink_bindings.PythonFileObjectAdapter):
 
     Raises:
       EOFError if the file object is already at EOF.
+      ValueError if the file object returns more than 'size' bytes.
     """
     if size < 0:
       raise ValueError('size must be non-negative')
@@ -72,6 +73,8 @@ class FileObjectAdapter(tink_bindings.PythonFileObjectAdapter):
         return b''
       elif not data and size > 0:
         raise EOFError('EOF')
+      if len(data) > size:
+        raise ValueError('invalid value returned by read')
       return data
     except io.BlockingIOError:
       return b''
