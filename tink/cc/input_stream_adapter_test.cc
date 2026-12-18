@@ -16,6 +16,7 @@
 
 #include "tink/cc/input_stream_adapter.h"
 
+#include <cstdint>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -24,6 +25,8 @@
 #include "gtest/gtest.h"
 #include "absl/memory/memory.h"
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "tink/input_stream.h"
 #include "tink/subtle/random.h"
 #include "tink/util/istream_input_stream.h"
 
@@ -103,6 +106,25 @@ TEST(InputStreamAdapterTest, ReadFromEmptyStream) {
   auto adapter = GetInputStreamAdapter(-1, "");
   auto read_result = adapter->Read(10);
   EXPECT_EQ(read_result.status().code(), absl::StatusCode::kOutOfRange);
+}
+
+class NegativeNextInputStream : public InputStream {
+ public:
+  absl::StatusOr<int> Next(const void** data) override {
+    *data = nullptr;
+    return -1;
+  }
+  void BackUp(int count) override {}
+  int64_t Position() const override { return 0; }
+};
+
+TEST(InputStreamAdapterTest, NegativeNextReturnsInternalError) {
+  InputStreamAdapter adapter(std::make_unique<NegativeNextInputStream>());
+
+  absl::Status status = adapter.Read(10).status();
+  EXPECT_EQ(status.code(), absl::StatusCode::kInternal);
+  status = adapter.Read(-1).status();
+  EXPECT_EQ(status.code(), absl::StatusCode::kInternal);
 }
 
 }  // namespace

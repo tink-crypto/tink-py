@@ -17,13 +17,17 @@
 #include "tink/cc/python_input_stream.h"
 
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <utility>
 
 #include "gtest/gtest.h"
 #include "absl/memory/memory.h"
 #include "absl/status/status.h"
+#include "absl/status/statusor.h"
+#include "absl/strings/string_view.h"
 #include "tink/subtle/random.h"
+#include "tink/cc/python_file_object_adapter.h"
 #include "tink/cc/test_util.h"
 
 namespace crypto {
@@ -151,6 +155,40 @@ TEST(PythonInputStreamTest, testBackupAndPosition) {
   EXPECT_EQ(2 * buffer_size, input_stream->Position());
   EXPECT_EQ(contents.substr(buffer_size, buffer_size),
             std::string(static_cast<const char*>(buffer), buffer_size));
+}
+
+// A PythonFileObjectAdapter whose Read() returns more bytes than requested.
+class OversizedReadObject : public PythonFileObjectAdapter {
+ public:
+  explicit OversizedReadObject(int extra_bytes) : extra_bytes_(extra_bytes) {}
+
+  absl::StatusOr<int> Write(absl::string_view data) override {
+    return absl::Status(absl::StatusCode::kUnimplemented, "not writable");
+  }
+
+  absl::Status Close() override { return absl::OkStatus(); }
+
+  absl::StatusOr<std::string> Read(int size) override {
+    return std::string(size + extra_bytes_, 'a');
+  }
+
+ private:
+  int extra_bytes_;
+};
+
+TEST(PythonInputStreamTest, ReadReturningTooManyBytesFails) {
+  int buffer_size = 100;
+  for (int extra_bytes : {1, 10, 1000}) {
+    auto input_stream = std::make_unique<PythonInputStream>(
+        std::make_shared<OversizedReadObject>(extra_bytes), buffer_size);
+    const void* buffer;
+    auto next_result = input_stream->Next(&buffer);
+    EXPECT_EQ(next_result.status().code(), absl::StatusCode::kInternal);
+    EXPECT_EQ(input_stream->Position(), 0);
+    // The stream stays in the error state.
+    next_result = input_stream->Next(&buffer);
+    EXPECT_EQ(next_result.status().code(), absl::StatusCode::kInternal);
+  }
 }
 
 }  // namespace

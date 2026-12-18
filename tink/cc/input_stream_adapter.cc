@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <string>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/string_view.h"
 
@@ -27,10 +28,14 @@ namespace crypto {
 namespace tink {
 
 absl::StatusOr<std::string> InputStreamAdapter::Read(int64_t size) {
-  const void* buffer;
+  const void* buffer = nullptr;
   auto next_result = stream_->Next(&buffer);
   if (!next_result.ok()) return next_result.status();
   int available = next_result.value();
+  if (available < 0) {
+    return absl::InternalError(
+        "InputStream::Next() returned negative byte count");
+  }
   int read_count =
       size < 0 ? available : std::min(static_cast<int64_t>(available), size);
   if (read_count < available) stream_->BackUp(available - read_count);

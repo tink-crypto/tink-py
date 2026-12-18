@@ -133,3 +133,12 @@ class BadWriteBytesIO(BytesIOWithValueAfterClose):
     # On every third call: write and return an invalid written length.
     bytes_written = super().write(b)
     return bytes_written + 1
+
+
+class BadReadBytesIO(io.BytesIO):
+  """A BytesIO whose read() returns more bytes than requested."""
+
+  def read(self, size: Optional[int] = -1) -> bytes:  # pyrefly: ignore[bad-override]
+    if size is None or size < 0:
+      return super().read()
+    return super().read(size + 1)

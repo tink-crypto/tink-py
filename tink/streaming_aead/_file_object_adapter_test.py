@@ -137,6 +137,22 @@ class FileObjectAdapterTest(absltest.TestCase):
     with self.assertRaises(ValueError):
       adapter.read(-1)
 
+  def test_read_returns_too_many_bytes_raises_error(self):
+    file_object = mock.Mock()
+    file_object.read = mock.Mock(wraps=lambda size: b'a' * (size + 1))
+    adapter = _file_object_adapter.FileObjectAdapter(file_object)
+
+    with self.assertRaises(ValueError):
+      adapter.read(10)
+
+  def test_read_size_0_returns_bytes_raises_error(self):
+    file_object = mock.Mock()
+    file_object.read = mock.Mock(return_value=b'a')
+    adapter = _file_object_adapter.FileObjectAdapter(file_object)
+
+    with self.assertRaises(ValueError):
+      adapter.read(0)
+
   def test_read_raises_blocking_error(self):
     file_object = mock.Mock()
     file_object.read = mock.Mock(side_effect=io.BlockingIOError(None, None))

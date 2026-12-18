@@ -20,6 +20,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -75,8 +76,17 @@ absl::StatusOr<int> PythonInputStream::Next(const void** data) {
   } else if (!read_result.ok()) {
     return status_ = read_result.status();
   }
-  std::string read_string = read_result.value();
-  int count_read = read_string.length();
+  std::string read_string = std::move(read_result).value();
+  // This should not happen, because the only implementation of
+  // PythonFileObjectAdapter we have is FileObjectAdapter in
+  // _file_object_adapter.py, which never returns more bytes than requested.
+  // Without this check, a read of more than INT_MAX bytes would be truncated
+  // to a negative count and returned from Next().
+  if (read_string.size() > buffer_.size()) {
+    return status_ = absl::Status(absl::StatusCode::kInternal,
+                                  "Invalid value returned by Read");
+  }
+  int count_read = static_cast<int>(read_string.size());
   buffer_.replace(0, count_read, read_string);
   buffer_offset_ = 0;
   count_backedup_ = 0;

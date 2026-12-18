@@ -182,5 +182,14 @@ class BadWriteBytesIOTest(absltest.TestCase):
       self.assertEqual(len2, 1)  # 0 + 1
 
 
+class BadReadBytesIOTest(absltest.TestCase):
+
+  def test_read(self):
+    with bytes_io.BadReadBytesIO(b'The quick brown fox') as f:
+      self.assertEqual(f.read(3), b'The ')  # 3 + 1
+      self.assertEqual(f.read(0), b'q')  # 0 + 1
+      self.assertEqual(f.read(), b'uick brown fox')
+
+
 if __name__ == '__main__':
   absltest.main()
