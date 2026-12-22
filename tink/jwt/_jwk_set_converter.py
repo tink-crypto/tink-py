@@ -15,7 +15,7 @@
 
 import json
 import random
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Dict, List, Optional, Union
 
 from tink.proto import jwt_ecdsa_pb2
 from tink.proto import jwt_ml_dsa_pb2
@@ -24,6 +24,8 @@ from tink.proto import jwt_rsa_ssa_pkcs1_pb2
 from tink.proto import jwt_rsa_ssa_pss_pb2
 from tink.proto import tink_pb2
 import tink
+from tink.jwt import _json_util
+from tink.jwt import _jwt_error
 from tink.jwt import _jwt_format
 
 _JWT_ECDSA_PUBLIC_KEY_TYPE = (
@@ -288,34 +290,6 @@ def _get_optional_str(
   return value
 
 
-def _reject_duplicate_keys(pairs: List[Tuple[Any, Any]]):
-  """object_pairs_hook for json.loads that rejects duplicate JSON keys.
-
-  Args:
-    pairs: The list of (key, value) pairs in the JSON object.
-
-  Returns:
-    A dict of the JSON object.
-
-  Raises:
-    TinkError if the JSON object has duplicate keys.
-
-  Python's stdlib json.loads silently accepts duplicate JSON object keys
-  by last-value-wins; the sibling Tink ports (tink-cc, tink-go, tink-java)
-  use protobuf JSON parsers that strict-reject duplicate keys per RFC 8259
-  best practice. This hook brings tink-py's JWK Set parser to the same
-  strict behavior so a JWK Set that round-trips through tink-py and a
-  sibling port produces the same accept/reject decision.
-  """
-  seen = set()
-  for k, _ in pairs:
-    if k in seen:
-      raise tink.TinkError(
-          'invalid JWK set: duplicate JSON key %r' % k)
-    seen.add(k)
-  return dict(pairs)
-
-
 def to_public_keyset_handle(jwk_set: str) -> tink.KeysetHandle:
   """Converts a Json Web Key (JWK) set into a Tink KeysetHandle with JWT keys.
 
@@ -336,11 +310,9 @@ def to_public_keyset_handle(jwk_set: str) -> tink.KeysetHandle:
     TinkError if the key cannot be converted.
   """
   try:
-    keys_dict = json.loads(jwk_set, object_pairs_hook=_reject_duplicate_keys)
-  except json.decoder.JSONDecodeError as e:
-    raise tink.TinkError('error parsing JWK set: %s' % e.msg)
-  except RecursionError as e:
-    raise tink.TinkError('error parsing JWK set: too deeply nested') from e
+    keys_dict = _json_util.json_loads(jwk_set)
+  except _jwt_error.JwtInvalidError as e:
+    raise tink.TinkError('error parsing JWK set: %s' % e) from e
   if not isinstance(keys_dict, dict):
     raise tink.TinkError('invalid JWK set: must be a JSON object')
   if 'keys' not in keys_dict:

@@ -1360,6 +1360,22 @@ class JwkSetConverterTest(parameterized.TestCase):
     with self.assertRaises(tink.TinkError):
       jwt.jwk_set_to_public_keyset_handle(jwk_set)
 
+  @parameterized.parameters(
+      # Not JSON, even in a member that the converter does not use.
+      ('"unused":NaN',),
+      ('"unused":Infinity',),
+      ('"unused":-Infinity',),
+      # Unpaired surrogates.
+      ('"unused":"\\ud834"',),
+      ('"kid":"\\ud834"',),
+  )
+  def test_jwk_set_with_invalid_json_value_raises_tink_error(self, member):
+    # The same key without the extra member is accepted.
+    _ = jwt.jwk_set_to_public_keyset_handle(ES256_JWK_SET)
+    jwk_set = ES256_JWK_SET.replace('{"keys":[{', '{"keys":[{%s,' % member)
+    with self.assertRaises(tink.TinkError):
+      jwt.jwk_set_to_public_keyset_handle(jwk_set)
+
   def test_jwk_set_with_deeply_nested_json_raises_tink_error(self):
     jwk_set = '{"keys":' + '{"a":' * 10000 + '}' * 10000 + '}'
     with self.assertRaises(tink.TinkError):

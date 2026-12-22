@@ -14,13 +14,19 @@
 """Defines an Invalid JWT Error."""
 
 import json
+import math
 from typing import Any
 
 from tink.jwt import _jwt_error
 
 
 def json_dumps(json_data: Any) -> str:
-  return json.dumps(json_data, separators=(',', ':'))
+  """Does the same as json.dumps, but rejects NaN and infinite numbers."""
+  try:
+    return json.dumps(json_data, separators=(',', ':'), allow_nan=False)
+  except ValueError as e:
+    raise _jwt_error.JwtInvalidError(
+        'NaN and infinite numbers are not valid in JSON') from e
 
 
 def _validate_str(value: str) -> None:
@@ -36,8 +42,22 @@ def _validate_value(value: Any) -> None:
     _validate_str(value)
   if isinstance(value, list):
     for item in value:
-      if isinstance(item, str):
-        _validate_str(item)
+      _validate_value(item)
+
+
+def _reject_constant(name: str) -> None:
+  """Rejects NaN, Infinity and -Infinity, which are not part of JSON."""
+  raise _jwt_error.JwtInvalidError(
+      'Failed to parse JSON string, invalid number %s' % name)
+
+
+def _parse_float(text: str) -> float:
+  """Parses a JSON number, rejecting those that overflow to infinity."""
+  value = float(text)
+  if not math.isfinite(value):
+    raise _jwt_error.JwtInvalidError(
+        'Failed to parse JSON string, number out of range')
+  return value
 
 
 def _dict_with_validation(pairs):
@@ -56,11 +76,16 @@ def _dict_with_validation(pairs):
 def json_loads(json_text: str) -> Any:
   """Does the same as json.loads, but with some additional validation."""
   try:
-    return json.loads(json_text, object_pairs_hook=_dict_with_validation)
-  except json.decoder.JSONDecodeError:
-    raise _jwt_error.JwtInvalidError('Failed to parse JSON string')
+    return json.loads(
+        json_text,
+        object_pairs_hook=_dict_with_validation,
+        parse_constant=_reject_constant,
+        parse_float=_parse_float)
   except RecursionError:
     raise _jwt_error.JwtInvalidError(
         'Failed to parse JSON string, too many recursions')
   except UnicodeEncodeError:
     raise _jwt_error.JwtInvalidError('invalid character')
+  except ValueError:
+    # JSONDecodeError, or an integer with more digits than int() converts.
+    raise _jwt_error.JwtInvalidError('Failed to parse JSON string')
