@@ -383,6 +383,29 @@ class RawJwtTest(absltest.TestCase):
     with self.assertRaises(jwt.JwtInvalidError):
       jwt.RawJwt._from_json(None, '{"exp":Infinity}')
 
+  def test_from_payload_with_nan_timestamp_fails(self):
+    for name in ('exp', 'nbf', 'iat'):
+      with self.subTest(name):
+        with self.assertRaises(jwt.JwtInvalidError):
+          jwt.RawJwt._from_json(None, '{"%s":NaN}' % name)
+
+  def test_from_payload_with_boolean_timestamp_fails(self):
+    for name in ('exp', 'nbf', 'iat'):
+      for value in ('true', 'false'):
+        with self.subTest(name=name, value=value):
+          with self.assertRaises(jwt.JwtInvalidError):
+            jwt.RawJwt._from_json(None, '{"%s":%s}' % (name, value))
+
+  def test_from_payload_with_nan_custom_claim_fails(self):
+    with self.assertRaises(jwt.JwtInvalidError):
+      jwt.RawJwt._from_json(None, '{"claim":NaN}')
+
+  def test_nan_custom_claim_cannot_be_serialized(self):
+    token = jwt.new_raw_jwt(
+        custom_claims={'claim': float('nan')}, without_expiration=True)
+    with self.assertRaises(jwt.JwtInvalidError):
+      token.json_payload()
+
   def test_from_payload_with_utf16_surrogate(self):
     # the json string contains "\uD834\uDD1E", which the JSON decoder decodes to
     # the G clef character (U+1D11E).

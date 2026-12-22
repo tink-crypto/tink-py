@@ -81,9 +81,11 @@ class RawJwt:
   def _validate_timestamp_claim(self, name: str):
     if name in self._payload:
       timestamp = self._payload[name]
-      if not isinstance(timestamp, (int, float)):
+      # bool is a subclass of int, but JSON true and false are not numbers.
+      if (isinstance(timestamp, bool) or
+          not isinstance(timestamp, (int, float))):
         raise _jwt_error.JwtInvalidError('claim %s must be a Number' % name)
-      if timestamp > _MAX_TIMESTAMP_VALUE or timestamp < 0:
+      if not 0 <= timestamp <= _MAX_TIMESTAMP_VALUE:
         raise _jwt_error.JwtInvalidError(
             'timestamp of claim %s is out of range' % name)
 
