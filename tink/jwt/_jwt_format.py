@@ -190,8 +190,15 @@ def validate_header(header: Any,
                     custom_kid: Optional[str] = None) -> None:
   """Parses the header and validates its values."""
   _validate_algorithm(algorithm)
-  hdr_algorithm = header.get('alg', '')
-  if hdr_algorithm.upper() != algorithm:
+  if not isinstance(header, dict):
+    raise _jwt_error.JwtInvalidError('header is not a JSON object')
+  if 'alg' not in header:
+    raise _jwt_error.JwtInvalidError('missing alg in header')
+  hdr_algorithm = header['alg']
+  if not isinstance(hdr_algorithm, str):
+    raise _jwt_error.JwtInvalidError('alg header is not a string')
+  # "alg" is case-sensitive, see https://www.rfc-editor.org/rfc/rfc7515#section-4.1.1
+  if hdr_algorithm != algorithm:
     raise _jwt_error.JwtInvalidError('Invalid algorithm; expected %s, got %s' %
                                      (algorithm, hdr_algorithm))
   if 'crit' in header:

@@ -188,6 +188,24 @@ class JwtHmacKeyManagerTest(parameterized.TestCase):
     with self.assertRaises(tink.TinkError):
       jwt_hmac.verify_mac_and_decode_with_kid(alg_invalid, validator, kid=None)
 
+    # The alg header is case-sensitive.
+    alg_lowercase = gen_token('{"alg":"hs256"}', '{"iss":"joe"}')
+    with self.assertRaises(tink.TinkError):
+      jwt_hmac.verify_mac_and_decode_with_kid(
+          alg_lowercase, validator, kid=None)
+
+    # Token with an alg header that is not a string
+    alg_not_a_string = gen_token('{"alg":256}', '{"iss":"joe"}')
+    with self.assertRaises(tink.TinkError):
+      jwt_hmac.verify_mac_and_decode_with_kid(
+          alg_not_a_string, validator, kid=None)
+
+    # Token header is valid JSON, but not an object
+    header_not_an_object = gen_token('[]', '{"iss":"joe"}')
+    with self.assertRaises(tink.TinkError):
+      jwt_hmac.verify_mac_and_decode_with_kid(
+          header_not_an_object, validator, kid=None)
+
     # Token with empty header
     empty_header = gen_token('{}', '{"iss":"joe"}')
     with self.assertRaises(tink.TinkError):
