@@ -86,6 +86,11 @@ class KmsEnvelopeAead(_aead.Aead):
     # Wrap DEK key values with remote
     encrypted_dek = self.remote_aead.encrypt(dek.value, b'')
 
+    # A correct remote AEAD never returns an empty ciphertext. If it does, the
+    # DEK is lost and the envelope can't be decrypted, so fail here.
+    if not encrypted_dek:
+      raise core.TinkError('encrypted DEK is empty')
+
     if len(encrypted_dek) > _MAX_ENCRYPTED_DEK_LEN:
       raise core.TinkError('length of encrypted DEK too large')
 
@@ -101,9 +106,10 @@ class KmsEnvelopeAead(_aead.Aead):
 
     # Parse first 4 bytes as big endian unsigned int
     dek_len = struct.unpack('>I', ciphertext[0:self.DEK_LEN_BYTES])[0]
+    if dek_len == 0:
+      raise core.TinkError('encrypted DEK is empty')
     if (
-        dek_len < 0
-        or dek_len > _MAX_ENCRYPTED_DEK_LEN
+        dek_len > _MAX_ENCRYPTED_DEK_LEN
         or dek_len > (ct_len - self.DEK_LEN_BYTES)
     ):
       raise core.TinkError('length of encrypted DEK too large')

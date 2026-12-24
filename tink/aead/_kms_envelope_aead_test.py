@@ -29,6 +29,16 @@ def setUpModule():
   aead.register()
 
 
+class _EmptyCiphertextAead(aead.Aead):
+  """An invalid remote AEAD that returns an empty ciphertext."""
+
+  def encrypt(self, plaintext: bytes, associated_data: bytes) -> bytes:
+    return b''
+
+  def decrypt(self, ciphertext: bytes, associated_data: bytes) -> bytes:
+    raise AssertionError('decrypt should not be called')
+
+
 class KmsEnvelopeAeadTest(parameterized.TestCase):
 
   def remote_aead(self):
@@ -113,6 +123,21 @@ class KmsEnvelopeAeadTest(parameterized.TestCase):
         core.TinkError, 'length of encrypted DEK too large'
     ):
       _ = env_aead.decrypt(ciphertext, b'')
+
+  def test_encrypt_fails_if_remote_returns_empty_encrypted_dek(self):
+    dek_template = aead.aead_key_templates.AES256_GCM
+    env_aead = aead.KmsEnvelopeAead(dek_template, _EmptyCiphertextAead())
+
+    with self.assertRaisesRegex(core.TinkError, 'encrypted DEK is empty'):
+      _ = env_aead.encrypt(b'plaintext', b'some ad')
+
+  def test_decrypt_fails_without_calling_remote_if_encrypted_dek_is_empty(self):
+    dek_template = aead.aead_key_templates.AES256_GCM
+    env_aead = aead.KmsEnvelopeAead(dek_template, _EmptyCiphertextAead())
+
+    for ciphertext in (b'\x00' * 4, b'\x00' * 4 + b'payload' * 10):
+      with self.assertRaisesRegex(core.TinkError, 'encrypted DEK is empty'):
+        _ = env_aead.decrypt(ciphertext, b'some ad')
 
   def test_malformed_dek_length(self):
     dek_template = aead.aead_key_templates.AES256_GCM
