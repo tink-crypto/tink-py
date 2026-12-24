@@ -168,6 +168,24 @@ class JwtFormatTest(parameterized.TestCase):
     with self.assertRaises(_jwt_error.JwtInvalidError):
       _jwt_format.validate_header(header, 'ES256')
 
+  @parameterized.parameters([
+      '{"alg":"es256"}',
+      '{"alg":"Es256"}',
+      '{"alg":"ES256 "}',
+      '{"alg":""}',
+      '{"alg":256}',
+      '{"alg":null}',
+      '{"alg":["ES256"]}',
+      '[]',
+      'null',
+      '"ES256"',
+      '256',
+  ])
+  def test_validate_header_with_invalid_alg_or_type_fails(self, json_header):
+    header = _json_util.json_loads(json_header)
+    with self.assertRaises(_jwt_error.JwtInvalidError):
+      _jwt_format.validate_header(header, 'ES256')
+
   def test_validate_header_with_unknown_algorithm_fails(self):
     header = _json_util.json_loads('{"alg":"HS123"}')
     with self.assertRaises(_jwt_error.JwtInvalidError):
