@@ -92,6 +92,7 @@ cc_test(
     size = "medium",
     srcs = ["python_output_stream_test.cc"],
     deps = [
+        ":python_file_object_adapter",
         ":python_output_stream",
         ":test_util",
         "@abseil-cpp//absl/memory",

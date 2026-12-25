@@ -30,6 +30,7 @@
 #include "absl/strings/str_cat.h"
 #include "absl/strings/string_view.h"
 #include "tink/subtle/random.h"
+#include "tink/cc/python_file_object_adapter.h"
 #include "tink/cc/test_util.h"
 
 namespace crypto {
@@ -178,6 +179,92 @@ TEST(PythonOutputStreamTest, BackupAndPosition) {
   EXPECT_TRUE(status.ok()) << status;
   EXPECT_EQ(stream_size, output_buffer->size());
   EXPECT_EQ(stream_contents, *output_buffer);
+}
+
+class CustomWriteAdapter : public PythonFileObjectAdapter {
+ public:
+  explicit CustomWriteAdapter(absl::StatusOr<int> write_result)
+      : write_result_(std::move(write_result)) {}
+
+  absl::StatusOr<int> Write(absl::string_view data) override {
+    ++write_calls_;
+    if (return_oversized_) {
+      return static_cast<int>(data.size()) + 1;
+    }
+    return write_result_;
+  }
+
+  absl::Status Close() override { return absl::OkStatus(); }
+
+  absl::StatusOr<std::string> Read(int size) override {
+    return absl::Status(absl::StatusCode::kUnimplemented, "not readable");
+  }
+
+  void SetReturnOversized(bool oversized) { return_oversized_ = oversized; }
+  int write_calls() const { return write_calls_; }
+
+ private:
+  absl::StatusOr<int> write_result_;
+  bool return_oversized_ = false;
+  int write_calls_ = 0;
+};
+
+TEST(PythonOutputStreamTest, CloseFailsOnNegativeWrite) {
+  auto adapter = std::make_shared<CustomWriteAdapter>(-1);
+  PythonOutputStream stream(adapter, /*buffer_size=*/16);
+  void* buffer;
+  auto next_result = stream.Next(&buffer);
+  ASSERT_TRUE(next_result.ok()) << next_result.status();
+  std::memset(buffer, 'a', next_result.value());
+
+  absl::Status status = stream.Close();
+  EXPECT_EQ(status.code(), absl::StatusCode::kInternal);
+  EXPECT_EQ(adapter->write_calls(), 1);
+  EXPECT_EQ(stream.Close().code(), absl::StatusCode::kInternal);
+  EXPECT_EQ(adapter->write_calls(), 1);
+}
+
+TEST(PythonOutputStreamTest, CloseFailsOnOversizedWrite) {
+  auto adapter = std::make_shared<CustomWriteAdapter>(0);
+  adapter->SetReturnOversized(true);
+  PythonOutputStream stream(adapter, /*buffer_size=*/16);
+  void* buffer;
+  auto next_result = stream.Next(&buffer);
+  ASSERT_TRUE(next_result.ok()) << next_result.status();
+  std::memset(buffer, 'b', next_result.value());
+
+  absl::Status status = stream.Close();
+  EXPECT_EQ(status.code(), absl::StatusCode::kInternal);
+  EXPECT_EQ(adapter->write_calls(), 1);
+  EXPECT_EQ(stream.Close().code(), absl::StatusCode::kInternal);
+  EXPECT_EQ(adapter->write_calls(), 1);
+}
+
+TEST(PythonOutputStreamTest, ClosePersistsWriteError) {
+  auto adapter = std::make_shared<CustomWriteAdapter>(
+      absl::Status(absl::StatusCode::kUnknown, "disk full"));
+  PythonOutputStream stream(adapter, /*buffer_size=*/16);
+  void* buffer;
+  auto next_result = stream.Next(&buffer);
+  ASSERT_TRUE(next_result.ok()) << next_result.status();
+  std::memset(buffer, 'c', next_result.value());
+
+  absl::Status status = stream.Close();
+  EXPECT_EQ(status.code(), absl::StatusCode::kUnknown);
+  EXPECT_EQ(adapter->write_calls(), 1);
+  EXPECT_EQ(stream.Close().code(), absl::StatusCode::kUnknown);
+  EXPECT_EQ(adapter->write_calls(), 1);
+}
+
+TEST(PythonOutputStreamTest, NextFailsOnNegativeWrite) {
+  auto adapter = std::make_shared<CustomWriteAdapter>(-1);
+  PythonOutputStream stream(adapter, /*buffer_size=*/16);
+  void* buffer;
+  ASSERT_TRUE(stream.Next(&buffer).ok());
+  std::memset(buffer, 'd', 16);
+
+  auto next_result = stream.Next(&buffer);
+  EXPECT_EQ(next_result.status().code(), absl::StatusCode::kInternal);
 }
 
 }  // namespace

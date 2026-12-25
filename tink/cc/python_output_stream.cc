@@ -17,6 +17,7 @@
 #include "tink/cc/python_output_stream.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -78,7 +79,7 @@ absl::StatusOr<int> PythonOutputStream::Next(void** data) {
   // PythonFileObjectAdapter we have is FileObjectAdapter in
   // _file_object_adapter.py, which never returns a value larger than the buffer
   // size.
-  if (written > buffer_.size()) {
+  if (written < 0 || static_cast<size_t>(written) > buffer_.size()) {
     return status_ = absl::Status(absl::StatusCode::kInternal,
                                   "Invalid value returned by Write");
   }
@@ -110,11 +111,22 @@ absl::Status PythonOutputStream::Close() {
     // Try to write the remaining bytes.
     int written = 0;
     while (written < count_in_buffer_) {
-      auto write_result = adapter_->Write(absl::string_view(buffer_).substr(
-          written, count_in_buffer_ - written));
-      if (!write_result.ok()) return write_result.status();
-      written += write_result.value();
+      int remaining = count_in_buffer_ - written;
+      auto write_result = adapter_->Write(
+          absl::string_view(buffer_).substr(written, remaining));
+      if (!write_result.ok()) {
+        status_ = write_result.status();
+        return status_;
+      }
+      int written_now = write_result.value();
+      if (written_now < 0 || written_now > remaining) {
+        status_ = absl::Status(absl::StatusCode::kInternal,
+                               "Invalid value returned by Write");
+        return status_;
+      }
+      written += written_now;
     }
+    count_in_buffer_ = 0;
   }
   status_ = adapter_->Close();
   if (!status_.ok()) return status_;
