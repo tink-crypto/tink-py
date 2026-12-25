@@ -167,6 +167,7 @@ class HcVaultKmsAeadTest(parameterized.TestCase):
           'my-key',
       ),
       ('mount_not_named_transit', '/cipher/keys/hi', 'cipher', 'hi'),
+      ('dot_in_name', '/v1.0/transit/keys/key.1', 'v1.0/transit', 'key.1'),
   ])
   def test_valid_get_endpoint_paths(
       self, path, expected_mount, expected_key_name
@@ -185,6 +186,11 @@ class HcVaultKmsAeadTest(parameterized.TestCase):
       ('invalid_mount_with_empty_component_in_between', '/foo//bar/keys/baz'),
       ('invalid_mount_with_empty_trailing_components', '/foo/bar///keys/baz'),
       ('invalid_key_name', '/transit/keys/bar/baz'),
+      ('dot_dot_in_mount', 'transit/../sys/keys/foo'),
+      ('leading_dot_dot_in_mount', '../secret/keys/mykey'),
+      ('dot_in_mount', 'transit/./keys/foo'),
+      ('dot_dot_key_name', 'transit/keys/..'),
+      ('dot_key_name', 'transit/keys/.'),
   ])
   def test_invalid_path_raises_error(self, path):
     client = hvac.Client(url=_VAULT_URI, token=_TOKEN, verify=False)
