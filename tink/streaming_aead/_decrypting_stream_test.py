@@ -87,6 +87,23 @@ class DecryptingStreamTest(absltest.TestCase):
     self.assertFalse(ds.seekable())
     self.assertFalse(ds.isatty())
 
+  def test_read_zero_returns_empty_bytes(self):
+    class NonClosingBytesIO(io.BytesIO):
+
+      def close(self):
+        pass
+
+    primitive = get_raw_primitive()
+    f = NonClosingBytesIO()
+    with primitive.new_raw_encrypting_stream(f, B_AAD_) as es:
+      es.write(B_SOMETHING_)
+    ciphertext = io.BytesIO(f.getvalue())
+    with primitive.new_raw_decrypting_stream(
+        ciphertext, B_AAD_, close_ciphertext_source=True) as ds:
+      self.assertEqual(ds.read(0), b'')
+      self.assertEqual(ds.readinto(bytearray(0)), 0)
+      self.assertEqual(ds.read(), B_SOMETHING_)
+
 
 if __name__ == '__main__':
   absltest.main()

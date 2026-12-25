@@ -87,6 +87,8 @@ class RawDecryptingStream(io.RawIOBase):
       size = -1
     if size < 0:
       return self.readall()
+    if size == 0:
+      return b''
     try:
       # _input_stream_adapter may return an empty string when there is currently
       # no data is available. In Python (in blocking mode), read is expected to
