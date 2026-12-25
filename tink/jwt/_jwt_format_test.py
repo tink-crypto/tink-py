@@ -225,6 +225,8 @@ class JwtFormatTest(parameterized.TestCase):
   def test_get_kid_success(self):
     key_id = 0x1ac6a944
     self.assertEqual(_jwt_format.get_kid(key_id, tink_pb2.TINK), 'GsapRA')
+    self.assertEqual(_jwt_format.get_kid(0, tink_pb2.TINK), 'AAAAAA')
+    self.assertEqual(_jwt_format.get_kid(2**32 - 1, tink_pb2.TINK), '_____w')
     self.assertIsNone(_jwt_format.get_kid(key_id, tink_pb2.RAW), None)
     with self.assertRaises(_jwt_error.JwtInvalidError):
       _jwt_format.get_kid(key_id, tink_pb2.LEGACY)
@@ -235,7 +237,13 @@ class JwtFormatTest(parameterized.TestCase):
     with self.assertRaises(_jwt_error.JwtInvalidError):
       _jwt_format.get_kid(-1, tink_pb2.TINK)
     with self.assertRaises(_jwt_error.JwtInvalidError):
+      _jwt_format.get_kid(2**32, tink_pb2.TINK)
+    with self.assertRaises(_jwt_error.JwtInvalidError):
       _jwt_format.get_kid(2**33, tink_pb2.TINK)
+    with self.assertRaises(_jwt_error.JwtInvalidError):
+      _jwt_format.get_kid(True, tink_pb2.TINK)
+    with self.assertRaises(_jwt_error.JwtInvalidError):
+      _jwt_format.get_kid(False, tink_pb2.TINK)
 
   def test_json_decode_encode_payload_fixed_data(self):
     # Example from https://tools.ietf.org/html/rfc7519#section-3.1

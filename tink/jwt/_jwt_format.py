@@ -141,7 +141,7 @@ def get_kid(key_id: int, prefix: tink_pb2.OutputPrefixType) -> Optional[str]:
   if prefix == tink_pb2.RAW:
     return None
   if prefix == tink_pb2.TINK:
-    if key_id < 0 or key_id > 2**32:
+    if isinstance(key_id, bool) or key_id < 0 or key_id >= 2**32:
       raise _jwt_error.JwtInvalidError('invalid key_id')
     return base64_encode(struct.pack('>L', key_id)).decode('utf8')
   raise _jwt_error.JwtInvalidError('unexpected output prefix type')
