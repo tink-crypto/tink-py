@@ -65,7 +65,14 @@ def _get_endpoint_paths(key_path: str) -> Tuple[str, str]:
   mount_and_key_name = _PATH_MATCHER.fullmatch(escaped_path)
   if not mount_and_key_name:
     raise tink.TinkError('Invalid key_path')
-  return mount_and_key_name.groups()
+  mount_point, key_name = mount_and_key_name.groups()
+  if (
+      '.' in mount_point.split('/')
+      or '..' in mount_point.split('/')
+      or key_name in ('.', '..')
+  ):
+    raise tink.TinkError('Invalid key_path')
+  return mount_point, key_name
 
 
 def new_aead(key_path: str, client: hvac.Client) -> aead.Aead:
