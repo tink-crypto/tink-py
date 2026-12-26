@@ -21,8 +21,8 @@ pybind_library(
     srcs = ["cc_key_manager.cc"],
     hdrs = ["cc_key_manager.h"],
     deps = [
-        ":import_helper",
         "//tink/cc:cc_key_manager",
+        "@abseil-cpp//absl/memory",
         "@tink_cc//tink:aead",
         "@tink_cc//tink:deterministic_aead",
         "@tink_cc//tink:hybrid_decrypt",

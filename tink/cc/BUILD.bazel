@@ -15,6 +15,23 @@ cc_library(
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
+        "@tink_cc//proto:tink_cc_proto",
+        "@tink_cc//tink:tink_cc",
+    ],
+)
+
+cc_test(
+    name = "cc_key_manager_test",
+    size = "small",
+    srcs = ["cc_key_manager_test.cc"],
+    deps = [
+        ":cc_key_manager",
+        "//tink/cc/pybind:tink_exception",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@googletest//:gtest_main",
+        "@tink_cc//proto:tink_cc_proto",
         "@tink_cc//tink:tink_cc",
     ],
 )

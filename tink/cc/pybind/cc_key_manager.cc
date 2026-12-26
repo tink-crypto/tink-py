@@ -17,7 +17,9 @@
 #include "tink/cc/pybind/cc_key_manager.h"
 
 #include <memory>
+#include <string>
 
+#include "absl/memory/memory.h"
 #include "pybind11/pybind11.h"
 #include "tink/aead.h"
 #include "tink/deterministic_aead.h"
@@ -29,7 +31,6 @@
 #include "tink/public_key_verify.h"
 #include "tink/streaming_aead.h"
 #include "tink/cc/cc_key_manager.h"
-#include "tink/cc/pybind/import_helper.h"
 
 namespace crypto {
 namespace tink {
@@ -39,17 +40,47 @@ namespace py_thin_wrappers {
 template <typename PrimitiveType>
 std::unique_ptr<pybind11::class_<CcKeyManager<PrimitiveType>>> WrapCcKeyManager(
     pybind11::module& m, const char* py_class_name,
-    const char* py_class_docstring, const char* primitive_module_name) {
+    const char* py_class_docstring) {
   namespace py = pybind11;
   auto cls = absl::make_unique<py::class_<CcKeyManager<PrimitiveType>>>(
       m, py_class_name, py_class_docstring);
   cls->def_static("from_cc_registry",
-                  &CcKeyManager<PrimitiveType>::GetFromCcRegistry);
-  cls->def("primitive", &CcKeyManager<PrimitiveType>::GetPrimitive,
-           py::arg("serialized_key_data"));
-  cls->def("key_type", &CcKeyManager<PrimitiveType>::KeyType);
-  cls->def("new_key_data", &CcKeyManager<PrimitiveType>::NewKeyData,
-           py::arg("serialized_key_template"));
+                  &CcKeyManager<PrimitiveType>::GetFromCcRegistry,
+                  py::arg("type_url").none(false));
+  cls->def(
+      "primitive",
+      [](const CcKeyManager<PrimitiveType>& self,
+         const std::string& serialized_key_data) {
+        return self.GetPrimitive(serialized_key_data);
+      },
+      py::arg("serialized_key_data").none(false));
+  cls->def("key_type", [](const CcKeyManager<PrimitiveType>& self) {
+    return self.KeyType();
+  });
+  cls->def(
+      "new_key_data",
+      [](const CcKeyManager<PrimitiveType>& self,
+         const std::string& serialized_key_template) -> py::bytes {
+        return py::bytes(self.NewKeyData(serialized_key_template));
+      },
+      py::arg("serialized_key_template").none(false));
+  return cls;
+}
+
+template <typename PrimitiveType>
+std::unique_ptr<pybind11::class_<CcKeyManager<PrimitiveType>>>
+WrapCcPrivateKeyManager(pybind11::module& m, const char* py_class_name,
+                        const char* py_class_docstring) {
+  namespace py = pybind11;
+  auto cls =
+      WrapCcKeyManager<PrimitiveType>(m, py_class_name, py_class_docstring);
+  cls->def(
+      "public_key_data",
+      [](const CcKeyManager<PrimitiveType>& self,
+         const std::string& key_data) -> py::bytes {
+        return py::bytes(self.GetPublicKeyData(key_data));
+      },
+      py::arg("key_data").none(false));
   return cls;
 }
 
@@ -61,35 +92,24 @@ void PybindRegisterCcKeyManager(pybind11::module* module) {
 
   py_thin_wrappers::WrapCcKeyManager<Aead>(
       m, "AeadKeyManager",
-      "Key Manager for AEAD (authenticated encryption with associated data).",
-      "aead");
+      "Key Manager for AEAD (authenticated encryption with associated data).");
   py_thin_wrappers::WrapCcKeyManager<DeterministicAead>(
-      m, "DeterministicAeadKeyManager", "Key Manager for Deterministic AEAD.",
-      "deterministic_aead");
+      m, "DeterministicAeadKeyManager", "Key Manager for Deterministic AEAD.");
   py_thin_wrappers::WrapCcKeyManager<StreamingAead>(
-      m, "StreamingAeadKeyManager", "Key Manager for Streaming AEAD.",
-      "streaming_aead");
-  py_thin_wrappers::WrapCcKeyManager<HybridDecrypt>(
-      m, "HybridDecryptKeyManager", "Key Manager for HybridDecrypt.",
-      "hybrid_decrypt")
-      ->def("public_key_data", &CcKeyManager<HybridDecrypt>::GetPublicKeyData,
-            py::arg("key_data"));
+      m, "StreamingAeadKeyManager", "Key Manager for Streaming AEAD.");
+  py_thin_wrappers::WrapCcPrivateKeyManager<HybridDecrypt>(
+      m, "HybridDecryptKeyManager", "Key Manager for HybridDecrypt.");
   py_thin_wrappers::WrapCcKeyManager<HybridEncrypt>(
-      m, "HybridEncryptKeyManager", "Key Manager for HybridEncrypt.",
-      "hybrid_encrypt");
+      m, "HybridEncryptKeyManager", "Key Manager for HybridEncrypt.");
   py_thin_wrappers::WrapCcKeyManager<Mac>(
-      m, "MacKeyManager", "Key Manager for MAC (message authentication code).",
-      "mac");
-  py_thin_wrappers::WrapCcKeyManager<Prf>(
-      m, "PrfKeyManager", "Key Manager for Prf.", "prf");
-  py_thin_wrappers::WrapCcKeyManager<PublicKeySign>(
-      m, "PublicKeySignKeyManager", "Key Manager for Public Key signing.",
-      "public_key_sign")
-      ->def("public_key_data", &CcKeyManager<PublicKeySign>::GetPublicKeyData,
-            py::arg("key_data"));
+      m, "MacKeyManager", "Key Manager for MAC (message authentication code).");
+  py_thin_wrappers::WrapCcKeyManager<Prf>(m, "PrfKeyManager",
+                                          "Key Manager for Prf.");
+  py_thin_wrappers::WrapCcPrivateKeyManager<PublicKeySign>(
+      m, "PublicKeySignKeyManager", "Key Manager for Public Key signing.");
   py_thin_wrappers::WrapCcKeyManager<PublicKeyVerify>(
       m, "PublicKeyVerifyKeyManager",
-      "Key Manager for Public Key verification.", "public_key_verify");
+      "Key Manager for Public Key verification.");
 }
 
 }  // namespace tink
