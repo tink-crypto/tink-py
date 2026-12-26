@@ -194,6 +194,72 @@ TEST(OutputStreamAdapterTest, WriteMoreThanIntMaxBytes) {
   EXPECT_EQ(stream_ptr->Position(), kDataSize);
 }
 
+TEST(OutputStreamAdapterTest, NullStreamWriteReturnsFailedPrecondition) {
+  OutputStreamAdapter adapter(nullptr);
+
+  EXPECT_EQ(adapter.Write("something").status().code(),
+            absl::StatusCode::kFailedPrecondition);
+  EXPECT_EQ(adapter.Write("").status().code(),
+            absl::StatusCode::kFailedPrecondition);
+}
+
+TEST(OutputStreamAdapterTest, NullStreamCloseReturnsFailedPrecondition) {
+  OutputStreamAdapter adapter(nullptr);
+
+  EXPECT_EQ(adapter.Close().code(), absl::StatusCode::kFailedPrecondition);
+}
+
+class NullBufferOutputStream : public OutputStream {
+ public:
+  absl::StatusOr<int> Next(void** data) override {
+    *data = nullptr;
+    return 10;
+  }
+  void BackUp(int /*count*/) override {}
+  absl::Status Close() override { return absl::OkStatus(); }
+  int64_t Position() const override { return 0; }
+};
+
+TEST(OutputStreamAdapterTest, NullBufferNextReturnsInternalError) {
+  OutputStreamAdapter adapter(std::make_unique<NullBufferOutputStream>());
+
+  absl::Status status = adapter.Write("something").status();
+
+  EXPECT_EQ(status.code(), absl::StatusCode::kInternal);
+  EXPECT_EQ(status.message(), "OutputStream::Next() returned null buffer");
+}
+
+// Returns a valid buffer on the first Next() call, then returns a positive byte
+// count on the second Next() call without updating *data.
+class UnsetSecondBufferOutputStream : public OutputStream {
+ public:
+  absl::StatusOr<int> Next(void** data) override {
+    ++calls_;
+    if (calls_ == 1) {
+      *data = buffer_.data();
+      return static_cast<int>(buffer_.size());
+    }
+    return static_cast<int>(buffer_.size());
+  }
+  void BackUp(int /*count*/) override {}
+  absl::Status Close() override { return absl::OkStatus(); }
+  int64_t Position() const override { return 0; }
+
+ private:
+  std::string buffer_ = std::string(4, '\0');
+  int calls_ = 0;
+};
+
+TEST(OutputStreamAdapterTest, UnsetSubsequentBufferNextReturnsInternalError) {
+  OutputStreamAdapter adapter(
+      std::make_unique<UnsetSecondBufferOutputStream>());
+
+  absl::Status status = adapter.Write("abcdefgh").status();
+
+  EXPECT_EQ(status.code(), absl::StatusCode::kInternal);
+  EXPECT_EQ(status.message(), "OutputStream::Next() returned null buffer");
+}
+
 }  // namespace
 }  // namespace tink
 }  // namespace crypto
