@@ -97,7 +97,24 @@ pybind_library(
     name = "python_file_object_adapter",
     srcs = ["python_file_object_adapter.cc"],
     hdrs = ["python_file_object_adapter.h"],
-    deps = ["//tink/cc:python_file_object_adapter"],
+    deps = [
+        "//tink/cc:python_file_object_adapter",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings:string_view",
+    ],
+)
+
+py_test(
+    name = "python_file_object_adapter_test",
+    srcs = ["python_file_object_adapter_test.py"],
+    deps = [
+        ":tink_bindings_lib",
+        requirement("absl-py"),
+        "//tink/proto:aes_gcm_hkdf_streaming_py_pb2",
+        "//tink/proto:common_py_pb2",
+        "//tink/proto:tink_py_pb2",
+    ],
 )
 
 pybind_library(
