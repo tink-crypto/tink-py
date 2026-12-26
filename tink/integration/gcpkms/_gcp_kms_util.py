@@ -33,11 +33,11 @@ import tink
 
 # Matches the resource name of a CryptoKeyVersion in Cloud KMS.
 KMS_KEY_VERSION_REGEX = re.compile(
-    'projects/([^/]+)/'
-    'locations/([a-zA-Z0-9_-]{1,63})/'
-    'keyRings/([a-zA-Z0-9_-]{1,63})/'
-    'cryptoKeys/([a-zA-Z0-9_-]{1,63})/'
-    'cryptoKeyVersions/([a-zA-Z0-9_-]{1,63})$'
+    r'projects/([^/\r\n]+)/'
+    r'locations/([a-zA-Z0-9_-]{1,63})/'
+    r'keyRings/([a-zA-Z0-9_-]{1,63})/'
+    r'cryptoKeys/([a-zA-Z0-9_-]{1,63})/'
+    r'cryptoKeyVersions/([a-zA-Z0-9_-]{1,63})\Z'
 )
 
 _Algorithm: TypeAlias = kms_v1.CryptoKeyVersion.CryptoKeyVersionAlgorithm
@@ -136,19 +136,19 @@ def fetch_public_key(
   return response
 
 
-# RFC 7468 textual-encoding boundary tokens.
+# RFC 7468 section 13 textual-encoding boundary tokens for SubjectPublicKeyInfo.
 _PEM_BEGIN = b'-----BEGIN '
-_PEM_END = b'-----END '
-_PEM_MARKER = b'-----'
-_PEM_PUBLIC_KEY = b'PUBLIC KEY'
+_PEM_BEGIN_PUBLIC_KEY = b'-----BEGIN PUBLIC KEY-----'
+_PEM_END_PUBLIC_KEY = b'-----END PUBLIC KEY-----'
 
 
 def _pem_to_der(public_key_pem: bytes) -> bytes:
   """Decodes the base64 body of a PUBLIC KEY PEM into DER bytes.
 
-  Follows RFC 7468: content before the BEGIN boundary and after the matching
-  END boundary is discarded, the encapsulated type must be a PUBLIC KEY, and
-  header fields (which RFC 7468 forbids in the textual encoding) are rejected.
+  Follows RFC 7468 section 13: content before the BEGIN boundary and after the
+  matching END boundary is discarded, the encapsulation boundary must be
+  strictly PUBLIC KEY, and header fields (which RFC 7468 forbids in the textual
+  encoding) are rejected.
 
   Args:
     public_key_pem: The PEM-encoded public key.
@@ -167,21 +167,18 @@ def _pem_to_der(public_key_pem: bytes) -> bytes:
   if index == len(lines):
     raise ValueError("Could not find a line starting with '-----BEGIN '.")
 
-  rest = lines[index].strip()[len(_PEM_BEGIN) :]
-  marker = rest.find(_PEM_MARKER)
-  if marker < 0:
-    raise ValueError("Could not find the closing '-----' on the BEGIN line.")
-  pem_type = rest[:marker]
-  if _PEM_PUBLIC_KEY not in pem_type:
+  if lines[index].rstrip(b' \t') != _PEM_BEGIN_PUBLIC_KEY:
     raise ValueError('Not a PUBLIC KEY PEM.')
 
-  end_marker = _PEM_END + pem_type + _PEM_MARKER
   contents = []
   for line in lines[index + 1 :]:
-    if end_marker in line:
+    if line.rstrip(b' \t') == _PEM_END_PUBLIC_KEY:
       # Any content after the matching END boundary is discarded.
+      encoded = b''.join(contents)
+      if not encoded:
+        raise ValueError('Empty PEM body.')
       try:
-        return base64.b64decode(b''.join(contents), validate=True)
+        return base64.b64decode(encoded, validate=True)
       except binascii.Error as e:
         raise ValueError('Invalid base64 encoding in PEM.') from e
     # RFC 7468 forbids header fields in the textual encoding.
@@ -208,7 +205,11 @@ def parse_spki_pem(public_key_pem: bytes) -> rfc5280.SubjectPublicKeyInfo:
     decoded = der_decoder.decode(der, asn1Spec=rfc5280.SubjectPublicKeyInfo())
     if not decoded or len(decoded) != 2:
       raise ValueError(f'Unexpected decode result: {decoded}')
-    spki, _ = decoded
+    spki, remainder = decoded
+    if remainder:
+      raise ValueError('Trailing data after SubjectPublicKeyInfo.')
+    if len(spki['subjectPublicKey']) % 8 != 0:
+      raise ValueError('SubjectPublicKey bit string is not byte-aligned.')
   except (PyAsn1Error, ValueError) as e:
     raise tink.TinkError('Failed to parse the public key PEM.') from e
   return spki
@@ -232,8 +233,8 @@ def extract_raw_ml_dsa_public_key(
     The raw ML-DSA public key (rho || t1).
 
   Raises:
-    tink.TinkError: If the PEM cannot be parsed, or the OID or key length do not
-      match the expected values.
+    tink.TinkError: If the PEM cannot be parsed, carries unexpected algorithm
+      parameters, or the OID or key length do not match the expected values.
   """
   try:
     spki = parse_spki_pem(public_key_pem)
@@ -243,6 +244,8 @@ def extract_raw_ml_dsa_public_key(
     raise tink.TinkError('Failed to parse the ML-DSA public key.') from e
   if oid != expected_oid:
     raise tink.TinkError(f'Unexpected public key OID {oid}.')
+  if spki['algorithm']['parameters'].isValue:
+    raise tink.TinkError('Unexpected algorithm parameters for ML-DSA.')
   if len(raw_public_key) != expected_size:
     raise tink.TinkError(
         f'Incorrect public key size: got {len(raw_public_key)} bytes, want'

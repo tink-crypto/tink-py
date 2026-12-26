@@ -194,12 +194,12 @@ class _GcpKmsPublicKeySign(signature.PublicKeySign):
       raise tink.TinkError(
           'The key name in the response does not match the requested key name.'
       )
-    # Since we request either data or digest signing, exactly one of the input
-    # checksum fields is expected to be verified.
-    if (
-        not response.verified_data_crc32c
-        and not response.verified_digest_crc32c
-    ):
+    # Verify the input checksum flag that matches the request mode (raw data vs
+    # digest/external_mu), per Cloud KMS Data Integrity Guidelines.
+    if self._requires_data_for_sign():
+      if not response.verified_data_crc32c:
+        raise tink.TinkError('Checking the input checksum failed.')
+    elif not response.verified_digest_crc32c:
       raise tink.TinkError('Checking the input checksum failed.')
     if response.signature_crc32c != google_crc32c.value(response.signature):
       raise tink.TinkError('Signature checksum mismatch.')

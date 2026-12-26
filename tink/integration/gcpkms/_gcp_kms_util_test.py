@@ -141,6 +141,9 @@ class ValidateKmsKeyNameTest(parameterized.TestCase):
       'projects/p1/locations/global/keyRings/kr1/cryptoKeys/ck1',
       'projects/p1/locations/global/keyRings/kr1/cryptoKeys/ck1/cryptoKeyVersions',
       'projects/p1/locations/global/keyRings/kr1/cryptoKeys/ck1/cryptoKeyVersions/1/',
+      'projects/p1/locations/global/keyRings/kr1/cryptoKeys/ck1/cryptoKeyVersions/1\n',
+      'projects/p1\np2/locations/global/keyRings/kr1/cryptoKeys/ck1/cryptoKeyVersions/1',
+      'projects/p1\rp2/locations/global/keyRings/kr1/cryptoKeys/ck1/cryptoKeyVersions/1',
       'gcp-kms://projects/p1/locations/global/keyRings/kr1/cryptoKeys/ck1/cryptoKeyVersions/1',
   )
   def test_invalid_key_name_fails(self, key_name):
@@ -321,8 +324,78 @@ class ParseSpkiPemTest(parameterized.TestCase):
               b'-----END PUBLIC KEY-----'
           ),
       ),
+      (
+          'rsa_public_key_label',
+          _ML_DSA_65_OPENSSL_SPKI_PEM.replace(
+              b'PUBLIC KEY', b'RSA PUBLIC KEY'
+          ),
+      ),
+      (
+          'encrypted_public_key_label',
+          _ML_DSA_65_OPENSSL_SPKI_PEM.replace(
+              b'PUBLIC KEY', b'ENCRYPTED PUBLIC KEY'
+          ),
+      ),
+      (
+          'trailing_garbage_on_begin_line',
+          _ML_DSA_65_OPENSSL_SPKI_PEM.replace(
+              b'-----BEGIN PUBLIC KEY-----',
+              b'-----BEGIN PUBLIC KEY-----trailing',
+          ),
+      ),
+      (
+          'prefix_garbage_on_end_line',
+          _ML_DSA_65_OPENSSL_SPKI_PEM.replace(
+              b'-----END PUBLIC KEY-----',
+              b'junk-----END PUBLIC KEY-----',
+          ),
+      ),
+      (
+          'trailing_garbage_on_end_line',
+          _ML_DSA_65_OPENSSL_SPKI_PEM.replace(
+              b'-----END PUBLIC KEY-----',
+              b'-----END PUBLIC KEY-----trailing',
+          ),
+      ),
   )
   def test_invalid_pem_structure_fails(self, pem: bytes):
+    with self.assertRaisesRegex(
+        core.TinkError, r'Failed to parse the public key PEM'
+    ):
+      _gcp_kms_util.parse_spki_pem(pem)
+
+  def test_trailing_der_bytes_after_spki_fails(self):
+    valid_der = base64.b64decode(
+        b''.join(_ML_DSA_65_OPENSSL_SPKI_PEM.splitlines()[1:-1])
+    )
+    pem = (
+        b'-----BEGIN PUBLIC KEY-----\n'
+        + base64.b64encode(valid_der + b'\x05\x00')
+        + b'\n-----END PUBLIC KEY-----'
+    )
+    with self.assertRaisesRegex(
+        core.TinkError, r'Failed to parse the public key PEM'
+    ):
+      _gcp_kms_util.parse_spki_pem(pem)
+
+  def test_non_byte_aligned_subject_public_key_bit_string_fails(self):
+    # Modify the BIT STRING unused-bits octet (0x00 -> 0x03) inside a valid
+    # ML-DSA-65 SPKI so subjectPublicKey is no longer byte-aligned.
+    valid_der = bytearray(
+        base64.b64decode(
+            b''.join(_ML_DSA_65_OPENSSL_SPKI_PEM.splitlines()[1:-1])
+        )
+    )
+    # Locate the BIT STRING tag (0x03) + 2-byte length (0x82 0x07 0xa1) + 0x00.
+    marker = b'\x03\x82\x07\xa1\x00'
+    offset = valid_der.find(marker)
+    self.assertGreater(offset, 0)
+    valid_der[offset + len(marker) - 1] = 0x03
+    pem = (
+        b'-----BEGIN PUBLIC KEY-----\n'
+        + base64.b64encode(bytes(valid_der))
+        + b'\n-----END PUBLIC KEY-----'
+    )
     with self.assertRaisesRegex(
         core.TinkError, r'Failed to parse the public key PEM'
     ):
@@ -376,6 +449,33 @@ class ExtractRawMlDsaPublicKeyTest(parameterized.TestCase):
         ),
         _ml_dsa_test_public_key(_ML_DSA_65_KEY_SIZE),
     )
+
+  def test_unexpected_algorithm_parameters_fails(self):
+    # Build an ML-DSA-65 SPKI with an unexpected ASN.1 NULL parameter in
+    # AlgorithmIdentifier (RFC 9881 requires parameters to be absent).
+    oid_der = b'\x06\x09\x60\x86\x48\x01\x65\x03\x04\x03\x12'
+    alg_id_content = oid_der + b'\x05\x00'
+    alg_id_der = b'\x30' + bytes([len(alg_id_content)]) + alg_id_content
+    raw_key = bytes(_ML_DSA_65_KEY_SIZE)
+    bit_string_len = len(raw_key) + 1
+    bit_string_der = (
+        b'\x03\x82' + bit_string_len.to_bytes(2, 'big') + b'\x00' + raw_key
+    )
+    spki_content = alg_id_der + bit_string_der
+    spki_der = (
+        b'\x30\x82' + len(spki_content).to_bytes(2, 'big') + spki_content
+    )
+    pem = (
+        b'-----BEGIN PUBLIC KEY-----\n'
+        + base64.b64encode(spki_der)
+        + b'\n-----END PUBLIC KEY-----'
+    )
+    with self.assertRaisesRegex(
+        core.TinkError, r'Unexpected algorithm parameters'
+    ):
+      _gcp_kms_util.extract_raw_ml_dsa_public_key(
+          pem, _ML_DSA_65_OID, _ML_DSA_65_KEY_SIZE
+      )
 
 
 class RawMlDsaPublicKeyToPemTest(parameterized.TestCase):

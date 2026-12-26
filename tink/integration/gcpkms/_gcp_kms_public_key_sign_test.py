@@ -249,6 +249,67 @@ class GcpKmsPublicKeySignTest(parameterized.TestCase):
     with self.assertRaisesRegex(core.TinkError, r'Signature checksum mismatch'):
       signer._verify_sign_response(_sign_response(signature_crc32c=1))
 
+  def test_verify_sign_response_wrong_flag_for_digest_fails(self):
+    signer = self._new_signer(algorithm=_Algorithm.EC_SIGN_P256_SHA256)
+    with self.assertRaisesRegex(
+        core.TinkError, r'Checking the input checksum failed'
+    ):
+      signer._verify_sign_response(
+          _sign_response(
+              verified_data_crc32c=True, verified_digest_crc32c=False
+          )
+      )
+
+  def test_verify_sign_response_wrong_flag_for_data_fails(self):
+    signer = self._new_signer(algorithm=_Algorithm.EC_SIGN_ED25519)
+    with self.assertRaisesRegex(
+        core.TinkError, r'Checking the input checksum failed'
+    ):
+      signer._verify_sign_response(
+          _sign_response(
+              verified_data_crc32c=False, verified_digest_crc32c=True
+          )
+      )
+
+  @parameterized.parameters(
+      kms_v1.ProtectionLevel.EXTERNAL,
+      kms_v1.ProtectionLevel.EXTERNAL_VPC,
+  )
+  def test_verify_sign_response_wrong_flag_for_external_protection_fails(
+      self, protection_level
+  ):
+    signer = self._new_signer(
+        algorithm=_Algorithm.EC_SIGN_P256_SHA256,
+        protection_level=protection_level,
+    )
+    with self.assertRaisesRegex(
+        core.TinkError, r'Checking the input checksum failed'
+    ):
+      signer._verify_sign_response(
+          _sign_response(
+              verified_data_crc32c=False, verified_digest_crc32c=True
+          )
+      )
+
+  def test_verify_sign_response_wrong_flag_for_external_mu_fails(self):
+    algorithm = _Algorithm.PQ_SIGN_ML_DSA_65_EXTERNAL_MU
+    oid, size = _gcp_kms_util.ML_DSA_EXTERNAL_MU_PARAMS[algorithm]
+    self.mock_client.get_public_key.return_value = _public_key_response(
+        algorithm=algorithm,
+        data=_gcp_kms_util.raw_ml_dsa_public_key_to_pem(oid, bytes(size)),
+    )
+    signer = _gcp_kms_public_key_sign.new_gcp_kms_public_key_sign(
+        _KEY_VERSION, self.mock_client
+    )
+    with self.assertRaisesRegex(
+        core.TinkError, r'Checking the input checksum failed'
+    ):
+      signer._verify_sign_response(
+          _sign_response(
+              verified_data_crc32c=True, verified_digest_crc32c=False
+          )
+      )
+
   @parameterized.parameters(
       *_gcp_kms_public_key_sign._DIGEST_ALGORITHM_TO_HASH.items()
   )
