@@ -1083,6 +1083,131 @@ class GcpKmsPublicKeyVerifyTest(parameterized.TestCase):
           pem, algorithm
       )
 
+  def test_no_rpc_rsa_negative_modulus_raises_tink_error(self):
+    pem = _rsa_spki_pem(modulus=-(1 << 2047) - 1, exponent=65537)
+    with self.assertRaisesRegex(
+        core.TinkError, r'RSA modulus must be positive'
+    ):
+      _gcp_kms_public_key_verify.new_gcp_kms_public_key_verify_no_rpc(
+          pem, _Algorithm.RSA_SIGN_PKCS1_2048_SHA256
+      )
+
+  def test_no_rpc_rsa_negative_exponent_raises_tink_error(self):
+    pem = _rsa_spki_pem(modulus=(1 << 2047) | 1, exponent=-65537)
+    with self.assertRaisesRegex(core.TinkError, r'Invalid RSA public exponent'):
+      _gcp_kms_public_key_verify.new_gcp_kms_public_key_verify_no_rpc(
+          pem, _Algorithm.RSA_SIGN_PKCS1_2048_SHA256
+      )
+
+  @parameterized.named_parameters(
+      ('missing_parameters', b''),
+      # Non-NULL parameter (OID 1.2.840.10045.3.1.7) under rsaEncryption OID.
+      ('non_null_parameters', b'\x06\x08\x2a\x86\x48\xce\x3d\x03\x01\x07'),
+  )
+  def test_no_rpc_rsa_invalid_algorithm_parameters_fails(self, parameters):
+    pem = _rsa_spki_pem(
+        modulus=(1 << 2047) | 1, exponent=65537, parameters=parameters
+    )
+    with self.assertRaisesRegex(
+        core.TinkError, r'Failed to parse the RSA public key'
+    ):
+      _gcp_kms_public_key_verify.new_gcp_kms_public_key_verify_no_rpc(
+          pem, _Algorithm.RSA_SIGN_PKCS1_2048_SHA256
+      )
+
+  def test_no_rpc_rsa_trailing_der_bytes_fails(self):
+    pem = _rsa_spki_pem(
+        modulus=(1 << 2047) | 1,
+        exponent=65537,
+        trailing_rsa_bytes=b'\x05\x00',
+    )
+    with self.assertRaisesRegex(
+        core.TinkError, r'Failed to parse the RSA public key'
+    ):
+      _gcp_kms_public_key_verify.new_gcp_kms_public_key_verify_no_rpc(
+          pem, _Algorithm.RSA_SIGN_PKCS1_2048_SHA256
+      )
+
+  def test_no_rpc_rsa_non_byte_aligned_bit_string_fails(self):
+    pem = _rsa_spki_pem(
+        modulus=(1 << 2047) | 1, exponent=65537, unused_bits=3
+    )
+    with self.assertRaisesRegex(
+        core.TinkError, r'Failed to parse the public key PEM'
+    ):
+      _gcp_kms_public_key_verify.new_gcp_kms_public_key_verify_no_rpc(
+          pem, _Algorithm.RSA_SIGN_PKCS1_2048_SHA256
+      )
+
+  def test_no_rpc_ml_dsa_unexpected_parameters_fails(self):
+    algorithm = _Algorithm.PQ_SIGN_ML_DSA_65
+    _, _, size = _gcp_kms_public_key_verify._ML_DSA_PARAMS[algorithm]
+    # OID 2.16.840.1.101.3.4.3.18 with unexpected ASN.1 NULL parameters.
+    oid_der = b'\x06\x09\x60\x86\x48\x01\x65\x03\x04\x03\x12'
+    alg_id = _der_sequence(oid_der + b'\x05\x00')
+    spki_der = _der_sequence(alg_id + _der_bit_string(bytes(size)))
+    pem = _wrap_pem(spki_der)
+    with self.assertRaisesRegex(
+        core.TinkError, r'Unexpected algorithm parameters'
+    ):
+      _gcp_kms_public_key_verify.new_gcp_kms_public_key_verify_no_rpc(
+          pem, algorithm
+      )
+
+
+def _der_length(length: int) -> bytes:
+  if length < 0x80:
+    return bytes([length])
+  len_bytes = length.to_bytes((length.bit_length() + 7) // 8, 'big')
+  return bytes([0x80 | len(len_bytes)]) + len_bytes
+
+
+def _der_tlv(tag: int, content: bytes) -> bytes:
+  return bytes([tag]) + _der_length(len(content)) + content
+
+
+def _der_sequence(content: bytes) -> bytes:
+  return _der_tlv(0x30, content)
+
+
+def _der_int(value: int) -> bytes:
+  if value == 0:
+    return b'\x02\x01\x00'
+  if value > 0:
+    num_bytes = (value.bit_length() + 8) // 8
+  else:
+    num_bytes = ((-value - 1).bit_length() + 8) // 8
+  return _der_tlv(0x02, value.to_bytes(num_bytes, 'big', signed=True))
+
+
+def _der_bit_string(data: bytes, unused_bits: int = 0) -> bytes:
+  return _der_tlv(0x03, bytes([unused_bits]) + data)
+
+
+def _wrap_pem(der: bytes) -> bytes:
+  return (
+      b'-----BEGIN PUBLIC KEY-----\n'
+      + base64.b64encode(der)
+      + b'\n-----END PUBLIC KEY-----'
+  )
+
+
+def _rsa_spki_pem(
+    modulus: int,
+    exponent: int,
+    parameters: bytes = b'\x05\x00',
+    trailing_rsa_bytes: bytes = b'',
+    unused_bits: int = 0,
+) -> bytes:
+  # OID 1.2.840.113549.1.1.1 (rsaEncryption).
+  rsa_oid = b'\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01'
+  alg_id = _der_sequence(rsa_oid + parameters)
+  rsa_key = _der_sequence(_der_int(modulus) + _der_int(exponent))
+  spki = _der_sequence(
+      alg_id + _der_bit_string(rsa_key + trailing_rsa_bytes, unused_bits)
+  )
+  return _wrap_pem(spki)
+
 
 _VERIFICATION_KEY_VECTORS = {
     **_PEM_TEST_VECTORS,
@@ -1268,6 +1393,36 @@ class NewPublicKeysetHandleTest(parameterized.TestCase):
       _gcp_kms_public_key_verify.new_public_keyset_handle([
           _verification_key(_Algorithm.EC_SIGN_P256_SHA256),
           _verification_key(_Algorithm.EC_SIGN_P256_SHA256, b'garbage'),
+      ])
+
+  @parameterized.parameters(-65537, 0, 1, 2, 3, 65536, 65538, (1 << 32) + 1)
+  def test_rsa_invalid_exponent_fails(self, exponent):
+    pem = _rsa_spki_pem(modulus=(1 << 2047) | 1, exponent=exponent)
+    with self.assertRaisesRegex(core.TinkError, r'Invalid RSA public exponent'):
+      _gcp_kms_public_key_verify.new_public_keyset_handle([
+          _verification_key(_Algorithm.RSA_SIGN_PKCS1_2048_SHA256, pem),
+      ])
+
+  def test_rsa_negative_modulus_fails(self):
+    pem = _rsa_spki_pem(modulus=-(1 << 2047) - 1, exponent=65537)
+    with self.assertRaisesRegex(
+        core.TinkError, r'RSA modulus must be positive'
+    ):
+      _gcp_kms_public_key_verify.new_public_keyset_handle([
+          _verification_key(_Algorithm.RSA_SIGN_PKCS1_2048_SHA256, pem),
+      ])
+
+  def test_ed25519_non_byte_aligned_bit_string_fails(self):
+    # OID 1.3.101.112 (id-Ed25519) with 3 unused bits in a 32-byte payload.
+    ed25519_oid = b'\x06\x03\x2b\x65\x70'
+    alg_id = _der_sequence(ed25519_oid)
+    spki = _der_sequence(alg_id + _der_bit_string(b'\xff' * 32, unused_bits=3))
+    pem = _wrap_pem(spki)
+    with self.assertRaisesRegex(
+        core.TinkError, r'Failed to parse the public key PEM'
+    ):
+      _gcp_kms_public_key_verify.new_public_keyset_handle([
+          _verification_key(_Algorithm.EC_SIGN_ED25519, pem),
       ])
 
 

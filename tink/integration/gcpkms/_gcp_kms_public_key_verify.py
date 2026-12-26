@@ -178,9 +178,11 @@ def _ecdsa_public_key(public_key_pem: bytes, algorithm: _Algorithm) -> bytes:
   try:
     if not parameters.isValue:
       raise ValueError('Missing EC parameters.')
-    named_curve, _ = der_decoder.decode(
+    named_curve, remainder = der_decoder.decode(
         parameters.asOctets(), asn1Spec=univ.ObjectIdentifier()
     )
+    if remainder:
+      raise ValueError('Trailing data after EC parameters.')
   except (PyAsn1Error, ValueError) as e:
     raise tink.TinkError('Failed to parse the ECDSA public key.') from e
   if str(named_curve) != curve_oid:
@@ -222,7 +224,15 @@ def _rsa_modulus_and_exponent(
   """
   spki = _gcp_kms_util.parse_spki_pem(public_key_pem)
   _check_algorithm_oid(spki, _RSA_ENCRYPTION_OID, algorithm)
+  parameters = spki['algorithm']['parameters']
   try:
+    if not parameters.isValue:
+      raise ValueError('Missing RSA parameters.')
+    _, param_remainder = der_decoder.decode(
+        parameters.asOctets(), asn1Spec=univ.Null()
+    )
+    if param_remainder:
+      raise ValueError('Trailing data after RSA parameters.')
     # The subjectPublicKey is a DER RSAPublicKey (RFC 3447):
     # SEQUENCE { modulus INTEGER, publicExponent INTEGER }.
     decoded = der_decoder.decode(
@@ -230,16 +240,22 @@ def _rsa_modulus_and_exponent(
     )
     if not decoded or len(decoded) != 2:
       raise ValueError(f'Unexpected decode result: {decoded}')
-    rsa_public_key, _ = decoded
+    rsa_public_key, remainder = decoded
+    if remainder:
+      raise ValueError('Trailing data after RSAPublicKey.')
     modulus = int(rsa_public_key['modulus'])
     exponent = int(rsa_public_key['publicExponent'])
   except (PyAsn1Error, ValueError) as e:
     raise tink.TinkError('Failed to parse the RSA public key.') from e
+  if modulus <= 0:
+    raise tink.TinkError(f'RSA modulus must be positive for {algorithm.name}.')
   if modulus.bit_length() != modulus_size:
     raise tink.TinkError(
         f'Incorrect modulus size for {algorithm.name}: got'
         f' {modulus.bit_length()} bits, want {modulus_size}.'
     )
+  if exponent <= 65536 or exponent % 2 == 0 or exponent.bit_length() > 32:
+    raise tink.TinkError(f'Invalid RSA public exponent for {algorithm.name}.')
   return (
       big_integer_util.num_to_bytes(modulus),
       big_integer_util.num_to_bytes(exponent),
