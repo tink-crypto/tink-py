@@ -600,5 +600,170 @@ class JwtPublicKeySignVerifyKeyManagerTest(absltest.TestCase):
       verifier.verify(b'wrongsignature', data)
 
 
+class CcKeyManagerValidationTest(parameterized.TestCase):
+
+  def _aes_eax_key_manager_and_template(self):
+    key_manager = tink_bindings.AeadKeyManager.from_cc_registry(
+        'type.googleapis.com/google.crypto.tink.AesEaxKey'
+    )
+    key_format = aes_eax_pb2.AesEaxKeyFormat()
+    key_format.params.iv_size = 12
+    key_format.key_size = 16
+    key_template = tink_pb2.KeyTemplate(
+        type_url='type.googleapis.com/google.crypto.tink.AesEaxKey',
+        value=key_format.SerializeToString(),
+    )
+    return key_manager, key_template.SerializeToString()
+
+  def _ecdsa_sign_key_manager_and_private_key(self):
+    key_manager = tink_bindings.PublicKeySignKeyManager.from_cc_registry(
+        'type.googleapis.com/google.crypto.tink.EcdsaPrivateKey'
+    )
+    params = ecdsa_pb2.EcdsaParams(
+        hash_type=common_pb2.SHA256,
+        curve=common_pb2.NIST_P256,
+        encoding=ecdsa_pb2.DER,
+    )
+    key_template = tink_pb2.KeyTemplate(
+        type_url='type.googleapis.com/google.crypto.tink.EcdsaPrivateKey',
+        value=ecdsa_pb2.EcdsaKeyFormat(params=params).SerializeToString(),
+    )
+    return key_manager, key_manager.new_key_data(
+        key_template.SerializeToString()
+    )
+
+  def _ecies_decrypt_key_manager_and_private_key(self):
+    key_manager = tink_bindings.HybridDecryptKeyManager.from_cc_registry(
+        'type.googleapis.com/google.crypto.tink.EciesAeadHkdfPrivateKey'
+    )
+    key_template = (
+        hybrid.hybrid_key_templates.ECIES_P256_HKDF_HMAC_SHA256_AES128_GCM
+    )
+    key_data = key_manager.new_key_data(key_template.SerializeToString())
+    return key_manager, key_data
+
+  @parameterized.named_parameters(
+      ('aead', tink_bindings.AeadKeyManager),
+      ('deterministic_aead', tink_bindings.DeterministicAeadKeyManager),
+      ('streaming_aead', tink_bindings.StreamingAeadKeyManager),
+      ('hybrid_decrypt', tink_bindings.HybridDecryptKeyManager),
+      ('hybrid_encrypt', tink_bindings.HybridEncryptKeyManager),
+      ('mac', tink_bindings.MacKeyManager),
+      ('prf', tink_bindings.PrfKeyManager),
+      ('public_key_sign', tink_bindings.PublicKeySignKeyManager),
+      ('public_key_verify', tink_bindings.PublicKeyVerifyKeyManager),
+  )
+  def test_unbound_key_type_rejects_none_self(self, key_manager_cls):
+    with self.assertRaises(TypeError):
+      key_manager_cls.key_type(None)
+
+  def test_unbound_methods_reject_none_self(self):
+    with self.assertRaises(TypeError):
+      tink_bindings.AeadKeyManager.primitive(None, b'')
+    with self.assertRaises(TypeError):
+      tink_bindings.AeadKeyManager.new_key_data(None, b'')
+    with self.assertRaises(TypeError):
+      tink_bindings.HybridDecryptKeyManager.public_key_data(None, b'')
+    with self.assertRaises(TypeError):
+      tink_bindings.PublicKeySignKeyManager.public_key_data(None, b'')
+
+  def test_methods_reject_none_arguments(self):
+    key_manager, _ = self._aes_eax_key_manager_and_template()
+    sign_key_manager, _ = self._ecdsa_sign_key_manager_and_private_key()
+    with self.assertRaises(TypeError):
+      tink_bindings.AeadKeyManager.from_cc_registry(None)
+    with self.assertRaises(TypeError):
+      key_manager.primitive(None)
+    with self.assertRaises(TypeError):
+      key_manager.new_key_data(None)
+    with self.assertRaises(TypeError):
+      sign_key_manager.public_key_data(None)
+
+  def test_new_key_data_rejects_malformed_protobuf(self):
+    key_manager, serialized_template = self._aes_eax_key_manager_and_template()
+    with self.assertRaisesRegex(
+        tink_bindings.PythonTinkException,
+        'Could not parse serialized KeyTemplate',
+    ):
+      key_manager.new_key_data(serialized_template + b'\xff')
+    with self.assertRaisesRegex(
+        tink_bindings.PythonTinkException,
+        'Could not parse serialized KeyTemplate',
+    ):
+      key_manager.new_key_data(b'\xff')
+
+  def test_primitive_rejects_malformed_protobuf(self):
+    key_manager, serialized_template = self._aes_eax_key_manager_and_template()
+    serialized_key_data = key_manager.new_key_data(serialized_template)
+    with self.assertRaisesRegex(
+        tink_bindings.PythonTinkException,
+        'Could not parse serialized KeyData',
+    ):
+      key_manager.primitive(serialized_key_data + b'\xff')
+    with self.assertRaisesRegex(
+        tink_bindings.PythonTinkException,
+        'Could not parse serialized KeyData',
+    ):
+      key_manager.primitive(b'\xff')
+
+  def test_primitive_rejects_mismatched_type_url(self):
+    key_manager, serialized_template = self._aes_eax_key_manager_and_template()
+    key_data = tink_pb2.KeyData.FromString(
+        key_manager.new_key_data(serialized_template)
+    )
+    key_data.type_url = 'type.googleapis.com/google.crypto.tink.HmacKey'
+    with self.assertRaisesRegex(
+        tink_bindings.PythonTinkException, 'not supported'
+    ):
+      key_manager.primitive(key_data.SerializeToString())
+
+  def test_public_key_data_ecdsa_rejects_malformed_protobuf(self):
+    key_manager, serialized_private_key = (
+        self._ecdsa_sign_key_manager_and_private_key()
+    )
+    with self.assertRaisesRegex(
+        tink_bindings.PythonTinkException,
+        'Could not parse serialized KeyData',
+    ):
+      key_manager.public_key_data(serialized_private_key + b'\xff')
+    with self.assertRaisesRegex(
+        tink_bindings.PythonTinkException,
+        'Could not parse serialized KeyData',
+    ):
+      key_manager.public_key_data(b'\xff')
+
+  def test_public_key_data_ecdsa_rejects_mismatched_type_url(self):
+    key_manager, serialized_private_key = (
+        self._ecdsa_sign_key_manager_and_private_key()
+    )
+    key_data = tink_pb2.KeyData.FromString(serialized_private_key)
+    for bad_type_url in (
+        '',
+        'type.googleapis.com/google.crypto.tink.JwtEcdsaPrivateKey',
+    ):
+      key_data.type_url = bad_type_url
+      with self.assertRaisesRegex(
+          tink_bindings.PythonTinkException, 'not supported'
+      ):
+        key_manager.public_key_data(key_data.SerializeToString())
+
+  def test_public_key_data_hybrid_rejects_malformed_and_wrong_type_url(self):
+    key_manager, serialized_private_key = (
+        self._ecies_decrypt_key_manager_and_private_key()
+    )
+    with self.assertRaisesRegex(
+        tink_bindings.PythonTinkException,
+        'Could not parse serialized KeyData',
+    ):
+      key_manager.public_key_data(serialized_private_key + b'\xff')
+
+    key_data = tink_pb2.KeyData.FromString(serialized_private_key)
+    key_data.type_url = 'type.googleapis.com/google.crypto.tink.HpkePrivateKey'
+    with self.assertRaisesRegex(
+        tink_bindings.PythonTinkException, 'not supported'
+    ):
+      key_manager.public_key_data(key_data.SerializeToString())
+
+
 if __name__ == '__main__':
   absltest.main()

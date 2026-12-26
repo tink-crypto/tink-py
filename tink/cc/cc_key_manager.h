@@ -17,6 +17,7 @@
 #ifndef TINK_PYTHON_TINK_CC_CC_KEY_MANAGER_H_
 #define TINK_PYTHON_TINK_CC_CC_KEY_MANAGER_H_
 
+#include <memory>
 #include <string>
 #include <utility>
 
@@ -24,9 +25,9 @@
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "absl/strings/str_cat.h"
-#include "pybind11/pybind11.h"
 #include "tink/key_manager.h"
 #include "tink/registry.h"
+#include "proto/tink.pb.h"
 #include "tink/cc/pybind/tink_exception.h"
 
 namespace crypto {
@@ -40,7 +41,7 @@ using pybind11::google_tink::TinkException;
  * It only implements the methods currently needed in Python, and slightly
  * changes the interface to ease usage of pybind.
  */
-template<class P>
+template <class P>
 class CcKeyManager {
  public:
   // Returns a key manager from the registry.
@@ -57,25 +58,49 @@ class CcKeyManager {
   }
 
   explicit CcKeyManager(const KeyManager<P>* key_manager)
-      : key_manager_(key_manager) {}
+      : key_manager_(key_manager) {
+    if (key_manager_ == nullptr) {
+      throw TinkException(absl::Status(absl::StatusCode::kInvalidArgument,
+                                       "key_manager must be non-null."));
+    }
+  }
 
-  // Constructs an instance of P for the given 'key_data'.
+  // Constructs an instance of P for the given 'serialized_key_data'.
   std::unique_ptr<P> GetPrimitive(
       const std::string& serialized_key_data) const {
     google::crypto::tink::KeyData key_data;
-    key_data.ParseFromString(serialized_key_data);
+    if (!key_data.ParseFromString(serialized_key_data)) {
+      throw TinkException(absl::Status(absl::StatusCode::kInvalidArgument,
+                                       "Could not parse serialized KeyData."));
+    }
+    if (key_manager_->get_key_type() != key_data.type_url()) {
+      throw TinkException(
+          absl::Status(absl::StatusCode::kInvalidArgument,
+                       absl::StrCat("Key type '", key_data.type_url(),
+                                    "' is not supported by this manager.")));
+    }
     absl::StatusOr<std::unique_ptr<P>> result =
         key_manager_->GetPrimitive(key_data);
     if (!result.ok()) {
       throw TinkException(result.status());
     }
+    if (*result == nullptr) {
+      throw TinkException(
+          absl::Status(absl::StatusCode::kInternal,
+                       "KeyManager returned a null primitive."));
+    }
     return *std::move(result);
   }
 
-  // Creates a new random key, based on the specified 'key_format'.
-  pybind11::bytes NewKeyData(const std::string& serialized_key_template) const {
+  // Creates a new random key, based on the specified
+  // 'serialized_key_template'.
+  std::string NewKeyData(const std::string& serialized_key_template) const {
     google::crypto::tink::KeyTemplate key_template;
-    key_template.ParseFromString(serialized_key_template);
+    if (!key_template.ParseFromString(serialized_key_template)) {
+      throw TinkException(
+          absl::Status(absl::StatusCode::kInvalidArgument,
+                       "Could not parse serialized KeyTemplate."));
+    }
     if (key_manager_->get_key_type() != key_template.type_url()) {
       throw TinkException(
           absl::Status(absl::StatusCode::kInvalidArgument,
@@ -88,11 +113,21 @@ class CcKeyManager {
     if (!key_data.ok()) {
       throw TinkException(key_data.status());
     }
-    return pybind11::bytes(key_data.value()->SerializeAsString());
+    if (*key_data == nullptr) {
+      throw TinkException(absl::Status(absl::StatusCode::kInternal,
+                                       "KeyFactory returned null KeyData."));
+    }
+    std::string serialized_key_data;
+    if (!(*key_data)->SerializeToString(&serialized_key_data)) {
+      throw TinkException(absl::Status(absl::StatusCode::kInternal,
+                                       "Could not serialize KeyData."));
+    }
+    return serialized_key_data;
   }
 
-  // Returns public key data extracted from the given private_key_data.
-  pybind11::bytes GetPublicKeyData(
+  // Returns public key data extracted from the given
+  // 'serialized_private_key_data'.
+  std::string GetPublicKeyData(
       const std::string& serialized_private_key_data) const {
     const PrivateKeyFactory* factory = dynamic_cast<const PrivateKeyFactory*>(
         &key_manager_->get_key_factory());
@@ -100,17 +135,35 @@ class CcKeyManager {
       throw TinkException(absl::Status(
           absl::StatusCode::kInvalidArgument,
           absl::StrCat("KeyManager for type '", key_manager_->get_key_type(),
-                       "' does not have "
-                       "a PrivateKeyFactory.")));
+                       "' does not have a PrivateKeyFactory.")));
     }
 
     google::crypto::tink::KeyData private_key_data;
-    private_key_data.ParseFromString(serialized_private_key_data);
+    if (!private_key_data.ParseFromString(serialized_private_key_data)) {
+      throw TinkException(absl::Status(absl::StatusCode::kInvalidArgument,
+                                       "Could not parse serialized KeyData."));
+    }
+    if (key_manager_->get_key_type() != private_key_data.type_url()) {
+      throw TinkException(
+          absl::Status(absl::StatusCode::kInvalidArgument,
+                       absl::StrCat("Key type '", private_key_data.type_url(),
+                                    "' is not supported by this manager.")));
+    }
     auto result = factory->GetPublicKeyData(private_key_data.value());
     if (!result.ok()) {
       throw TinkException(result.status());
     }
-    return pybind11::bytes(result.value()->SerializeAsString());
+    if (*result == nullptr) {
+      throw TinkException(
+          absl::Status(absl::StatusCode::kInternal,
+                       "PrivateKeyFactory returned null KeyData."));
+    }
+    std::string serialized_public_key_data;
+    if (!(*result)->SerializeToString(&serialized_public_key_data)) {
+      throw TinkException(absl::Status(absl::StatusCode::kInternal,
+                                       "Could not serialize KeyData."));
+    }
+    return serialized_public_key_data;
   }
 
   // Returns the type_url identifying the key type handled by this manager.
