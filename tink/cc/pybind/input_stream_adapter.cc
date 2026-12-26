@@ -62,8 +62,8 @@ void PybindRegisterInputStreamAdapter(pybind11::module* module) {
   py::class_<InputStreamAdapter>(m, "InputStreamAdapter")
       .def(
           "read",
-          [](InputStreamAdapter* self, int64_t size) -> py::bytes {
-            absl::StatusOr<std::string> read_result = self->Read(size);
+          [](InputStreamAdapter& self, int64_t size) -> py::bytes {
+            absl::StatusOr<std::string> read_result = self.Read(size);
             if (read_result.status().code() == absl::StatusCode::kOutOfRange) {
               throw TinkStreamFinishedException(
                   std::move(read_result).status());

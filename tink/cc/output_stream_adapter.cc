@@ -31,12 +31,15 @@ namespace crypto {
 namespace tink {
 
 absl::StatusOr<int64_t> OutputStreamAdapter::Write(absl::string_view data) {
+  if (stream_ == nullptr) {
+    return absl::FailedPreconditionError("OutputStream must be non-null");
+  }
   if (data.size() > static_cast<size_t>(std::numeric_limits<int64_t>::max())) {
     return absl::InvalidArgumentError("Data too large to write");
   }
-  void* buffer = nullptr;
   size_t written = 0;
   while (written < data.size()) {
+    void* buffer = nullptr;
     auto next_result = stream_->Next(&buffer);
     if (!next_result.ok()) return next_result.status();
     int available = next_result.value();
@@ -45,6 +48,9 @@ absl::StatusOr<int64_t> OutputStreamAdapter::Write(absl::string_view data) {
           "OutputStream::Next() returned negative byte count");
     }
     if (available == 0) continue;
+    if (buffer == nullptr) {
+      return absl::InternalError("OutputStream::Next() returned null buffer");
+    }
     size_t remaining = data.size() - written;
     int write_count = static_cast<int>(
         std::min<size_t>(static_cast<size_t>(available), remaining));
@@ -56,7 +62,12 @@ absl::StatusOr<int64_t> OutputStreamAdapter::Write(absl::string_view data) {
   return static_cast<int64_t>(written);
 }
 
-absl::Status OutputStreamAdapter::Close() { return stream_->Close(); }
+absl::Status OutputStreamAdapter::Close() {
+  if (stream_ == nullptr) {
+    return absl::FailedPreconditionError("OutputStream must be non-null");
+  }
+  return stream_->Close();
+}
 
 }  // namespace tink
 }  // namespace crypto

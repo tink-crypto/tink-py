@@ -36,16 +36,16 @@ void PybindRegisterOutputStreamAdapter(pybind11::module* module) {
   py::class_<OutputStreamAdapter>(m, "OutputStreamAdapter")
       .def(
           "write",
-          [](OutputStreamAdapter* self, const py::bytes& data) -> int64_t {
-            absl::StatusOr<int64_t> result = self->Write(std::string(data));
+          [](OutputStreamAdapter& self, const py::bytes& data) -> int64_t {
+            absl::StatusOr<int64_t> result = self.Write(std::string(data));
             if (!result.ok()) {
               throw TinkException(result.status());
             }
             return *std::move(result);
           },
           py::arg("data"))
-      .def("close", [](OutputStreamAdapter* self) -> void {
-        absl::Status result = self->Close();
+      .def("close", [](OutputStreamAdapter& self) -> void {
+        absl::Status result = self.Close();
         if (!result.ok()) {
           throw TinkException(result);
         }

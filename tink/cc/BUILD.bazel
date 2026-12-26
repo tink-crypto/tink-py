@@ -156,6 +156,7 @@ cc_library(
         ":python_input_stream",
         ":python_output_stream",
         "@abseil-cpp//absl/memory",
+        "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
         "@tink_cc//tink:input_stream",
@@ -171,7 +172,14 @@ cc_test(
     deps = [
         ":cc_streaming_aead_wrappers",
         ":test_util",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
         "@googletest//:gtest_main",
+        "@tink_cc//tink:input_stream",
+        "@tink_cc//tink:output_stream",
+        "@tink_cc//tink:random_access_stream",
+        "@tink_cc//tink:streaming_aead",
     ],
 )
 

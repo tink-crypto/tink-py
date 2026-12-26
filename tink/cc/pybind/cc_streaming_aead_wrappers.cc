@@ -42,13 +42,14 @@ void PybindRegisterCcStreamingAeadWrappers(pybind11::module* module) {
           -> std::unique_ptr<OutputStreamAdapter> {
         absl::StatusOr<std::unique_ptr<OutputStreamAdapter>> result_stream =
             NewCcEncryptingStream(streaming_aead, std::string(aad),
-                                  ciphertext_destination);
+                                  std::move(ciphertext_destination));
         if (!result_stream.ok()) {
           throw TinkException(result_stream.status());
         }
         return *std::move(result_stream);
       },
-      py::arg("primitive"), py::arg("aad"), py::arg("destination"),
+      py::arg("primitive").none(false), py::arg("aad"),
+      py::arg("destination").none(false),
       // Keep destination alive at least as long as OutputStreamAdapter.
       py::keep_alive<0, 3>());
 
@@ -60,13 +61,14 @@ void PybindRegisterCcStreamingAeadWrappers(pybind11::module* module) {
           -> std::unique_ptr<InputStreamAdapter> {
         absl::StatusOr<std::unique_ptr<InputStreamAdapter>> result_stream =
             NewCcDecryptingStream(streaming_aead, std::string(aad),
-                                  ciphertext_source);
+                                  std::move(ciphertext_source));
         if (!result_stream.ok()) {
           throw TinkException(result_stream.status());
         }
         return *std::move(result_stream);
       },
-      py::arg("primitive"), py::arg("aad"), py::arg("source"),
+      py::arg("primitive").none(false), py::arg("aad"),
+      py::arg("source").none(false),
       // Keep source alive at least as long as InputStreamAdapter.
       py::keep_alive<0, 3>());
 }
