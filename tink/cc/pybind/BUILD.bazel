@@ -201,8 +201,25 @@ pybind_library(
     hdrs = ["prf.h"],
     deps = [
         ":tink_exception",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:string_view",
         "@tink_cc//tink/prf:prf_set",
-        "@tink_cc//tink/util:status",
+    ],
+)
+
+py_test(
+    name = "prf_test",
+    srcs = ["prf_test.py"],
+    deps = [
+        ":tink_bindings_lib",
+        requirement("absl-py"),
+        "//tink/proto:aes_cmac_prf_py_pb2",
+        "//tink/proto:common_py_pb2",
+        "//tink/proto:hkdf_prf_py_pb2",
+        "//tink/proto:hmac_prf_py_pb2",
+        "//tink/proto:tink_py_pb2",
     ],
 )
 

@@ -83,5 +83,28 @@ class PrfKeyManagerTest(parameterized.TestCase):
     with self.assertRaises(tink.TinkError):
       p.compute(b'input_data', output_length=1234567)
 
+  @parameterized.parameters([
+      prf.prf_key_templates.AES_CMAC, prf.prf_key_templates.HMAC_SHA256,
+      prf.prf_key_templates.HMAC_SHA512, prf.prf_key_templates.HKDF_SHA256
+  ])
+  def test_invalid_output_length_raises_error(self, template):
+    keyset_handle = tink.new_keyset_handle(template)
+    p = keyset_handle.primitive(prf.PrfSet).primary()
+    for bad_length in (
+        -1,
+        -(1 << 100),
+        1 << 31,
+        1 << 32,
+        (1 << 32) + 16,
+        (1 << 64) - 1,
+        1 << 64,
+        1 << 100,
+    ):
+      with self.assertRaises(tink.TinkError):
+        p.compute(b'input_data', output_length=bad_length)
+    for bad_type in (True, False):
+      with self.assertRaises(TypeError):
+        p.compute(b'input_data', output_length=bad_type)
+
 if __name__ == '__main__':
   absltest.main()
