@@ -51,8 +51,8 @@ class _AwsKmsAead(aead.Aead):
           EncryptionContext=_encryption_context(associated_data),
       )
       return response['CiphertextBlob']
-    except exceptions.ClientError as e:
-      raise tink.TinkError(e)
+    except (exceptions.ClientError, exceptions.BotoCoreError) as e:
+      raise tink.TinkError(e) from e
 
   def decrypt(self, ciphertext: bytes, associated_data: bytes) -> bytes:
     try:
@@ -62,8 +62,8 @@ class _AwsKmsAead(aead.Aead):
           EncryptionContext=_encryption_context(associated_data),
       )
       return response['Plaintext']
-    except exceptions.ClientError as e:
-      raise tink.TinkError(e)
+    except (exceptions.ClientError, exceptions.BotoCoreError) as e:
+      raise tink.TinkError(e) from e
 
 
 def _has_aws_key_uri_format(key_uri: str) -> bool:
