@@ -15,13 +15,19 @@
 
 import os
 import tempfile
+from unittest import mock
 
 from absl.testing import absltest
+from absl.testing import parameterized
 import boto3
+from botocore import exceptions
 
 import tink
+from tink import aead
+from tink import core
 from tink.integration import awskms
 from tink.integration.awskms import _aws_kms_client
+from tink.proto import tink_pb2
 from tink.testing import helper
 
 
@@ -233,6 +239,67 @@ aws_access_key_id = other_key_id
 aws_secret_access_key = other_key""")
     with self.assertRaises(ValueError):
       _aws_kms_client._parse_config(config_file.name)
+
+
+class AwsKmsAeadErrorTest(parameterized.TestCase):
+
+  # ClientError is an error response from KMS. BotoCoreError is the base class
+  # of the errors raised by botocore itself. Neither is a subclass of the other.
+  @parameterized.named_parameters(
+      (
+          'client_error',
+          exceptions.ClientError(
+              {'Error': {'Code': 'AccessDeniedException', 'Message': 'denied'}},
+              'Operation',
+          ),
+      ),
+      (
+          'endpoint_connection_error',
+          exceptions.EndpointConnectionError(endpoint_url='https://kms'),
+      ),
+      (
+          'read_timeout_error',
+          exceptions.ReadTimeoutError(endpoint_url='https://kms'),
+      ),
+      ('no_credentials_error', exceptions.NoCredentialsError()),
+  )
+  def test_boto_errors_are_raised_as_tink_error(self, error):
+    boto3_client = mock.Mock()
+    boto3_client.encrypt.side_effect = error
+    boto3_client.decrypt.side_effect = error
+    kms_aead = awskms.new_client(boto3_client=boto3_client).get_aead(KEY_URI)
+
+    with self.assertRaises(tink.TinkError) as encrypt_context:
+      kms_aead.encrypt(b'plaintext', b'associated_data')
+    self.assertIs(encrypt_context.exception.__cause__, error)
+    with self.assertRaises(tink.TinkError) as decrypt_context:
+      kms_aead.decrypt(b'ciphertext', b'associated_data')
+    self.assertIs(decrypt_context.exception.__cause__, error)
+
+  def test_wrapped_aead_tries_next_key_if_kms_is_unreachable(self):
+    aead.register()
+    unreachable = mock.Mock()
+    unreachable.decrypt.side_effect = exceptions.EndpointConnectionError(
+        endpoint_url='https://kms'
+    )
+    reachable = mock.Mock()
+    reachable.decrypt.return_value = {'Plaintext': b'plaintext'}
+
+    pset = core.PrimitiveSet(aead.Aead)
+    for key_id, boto3_client in ((1, unreachable), (2, reachable)):
+      kms_aead = awskms.new_client(boto3_client=boto3_client).get_aead(KEY_URI)
+      key = tink_pb2.Keyset.Key(
+          key_id=key_id,
+          status=tink_pb2.ENABLED,
+          output_prefix_type=tink_pb2.RAW,
+      )
+      pset.set_primary(pset.add_primitive(kms_aead, key))
+    wrapped_aead = core.Registry.wrap(pset, aead.Aead)
+
+    self.assertEqual(
+        wrapped_aead.decrypt(b'ciphertext', b'associated_data'), b'plaintext'
+    )
+    unreachable.decrypt.assert_called_once()
 
 
 if __name__ == '__main__':
