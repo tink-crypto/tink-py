@@ -63,13 +63,17 @@ class JwtValidator:
     self._ignore_audiences = ignore_audiences
     self._allow_missing_expiration = allow_missing_expiration
     self._expect_issued_in_the_past = expect_issued_in_the_past
-    if clock_skew:
+    if clock_skew is not None:
+      if clock_skew < datetime.timedelta():
+        raise ValueError('clock skew cannot be negative')
       if clock_skew > _MAX_CLOCK_SKEW:
         raise ValueError('clock skew too large, max is 10 minutes')
       self._clock_skew = cast(datetime.timedelta, clock_skew)
     else:
       self._clock_skew = datetime.timedelta()
-    if fixed_now and not fixed_now.tzinfo:
+    if fixed_now is not None and (
+        fixed_now.tzinfo is None or fixed_now.utcoffset() is None
+    ):
       raise ValueError('fixed_now without tzinfo')
     self._fixed_now = fixed_now
 

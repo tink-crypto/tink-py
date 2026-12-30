@@ -314,10 +314,28 @@ class JwtValidatorTest(absltest.TestCase):
   def test_invalid_clock_skew_fail(self):
     with self.assertRaises(ValueError):
       jwt.new_validator(clock_skew=datetime.timedelta(minutes=1000))
+    with self.assertRaises(ValueError):
+      jwt.new_validator(clock_skew=datetime.timedelta(seconds=-1))
 
   def test_fixed_now_without_timezone_fail(self):
     with self.assertRaises(ValueError):
       jwt.new_validator(fixed_now=datetime.datetime.fromtimestamp(12345))
+
+    class _NullOffsetTz(datetime.tzinfo):
+
+      def utcoffset(self, dt):
+        return None
+
+      def dst(self, dt):
+        return None
+
+      def tzname(self, dt):
+        return None
+
+    with self.assertRaises(ValueError):
+      jwt.new_validator(
+          fixed_now=datetime.datetime(2025, 1, 1, tzinfo=_NullOffsetTz())
+      )
 
 
 if __name__ == '__main__':
