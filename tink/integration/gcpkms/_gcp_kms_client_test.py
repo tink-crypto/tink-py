@@ -88,6 +88,13 @@ class GcpKmsClientTest(parameterized.TestCase):
       '',
       AWS_KEY_URI,
       KEY_URI1 + '/',
+      KEY_URI1 + '\n',
+      KEY_URI3 + '\n',
+      'gcp-kms://projects/../locations/global/keyRings/kr1/cryptoKeys/ck1',
+      'gcp-kms://projects/./locations/global/keyRings/kr1/cryptoKeys/ck1',
+      'gcp-kms://projects/p1\n/locations/global/keyRings/kr1/cryptoKeys/ck1',
+      'gcp-kms://projects/p1\x00/locations/global/keyRings/kr1/cryptoKeys/ck1',
+      'gcp-kms://projects/../locations/global/keyRings/kr1/cryptoKeys/ck1/cryptoKeyVersions/1',
       'projects/p1/locations/global/keyRings/kr1/cryptoKeys/ck1',
       'gcp-kms:/projects/p1/locations/global/keyRings/kr1/cryptoKeys/ck1',
   )

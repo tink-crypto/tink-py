@@ -23,14 +23,20 @@ from google.oauth2 import service_account
 
 import tink
 from tink import aead
-from tink.integration.gcpkms import _gcp_kms_util
 
 GCP_KEYURI_PREFIX = 'gcp-kms://'
 _KMS_KEY_REGEX = re.compile(
-    'projects/([^/]+)/'
-    'locations/([a-zA-Z0-9_-]{1,63})/'
-    'keyRings/([a-zA-Z0-9_-]{1,63})/'
-    'cryptoKeys/([a-zA-Z0-9_-]{1,63})$'
+    r'projects/(?!\.\.?/)([^/\x00-\x1f\x7f]+)/'
+    r'locations/([a-zA-Z0-9_-]{1,63})/'
+    r'keyRings/([a-zA-Z0-9_-]{1,63})/'
+    r'cryptoKeys/([a-zA-Z0-9_-]{1,63})\Z'
+)
+_KMS_KEY_VERSION_STRICT_REGEX = re.compile(
+    r'projects/(?!\.\.?/)([^/\x00-\x1f\x7f]+)/'
+    r'locations/([a-zA-Z0-9_-]{1,63})/'
+    r'keyRings/([a-zA-Z0-9_-]{1,63})/'
+    r'cryptoKeys/([a-zA-Z0-9_-]{1,63})/'
+    r'cryptoKeyVersions/([a-zA-Z0-9_-]{1,63})\Z'
 )
 
 
@@ -42,10 +48,8 @@ class _GcpKmsAead(aead.Aead):
   ) -> None:
     if not key_name:
       raise tink.TinkError('key_name cannot be null.')
-    if not (
-        _KMS_KEY_REGEX.match(key_name)
-        or _gcp_kms_util.KMS_KEY_VERSION_REGEX.match(key_name)
-    ):
+    is_key_version = bool(_KMS_KEY_VERSION_STRICT_REGEX.fullmatch(key_name))
+    if not (_KMS_KEY_REGEX.fullmatch(key_name) or is_key_version):
       raise tink.TinkError(
           'Invalid key_name format: {}.\nKMS keys should follow the format: '
           '"projects/<project-id>/locations/<location>/keyRings/<keyring>/'
@@ -55,9 +59,7 @@ class _GcpKmsAead(aead.Aead):
       raise tink.TinkError('client cannot be null.')
     self.client = client
     self.name = key_name
-    self.key_version_specified = bool(
-        _gcp_kms_util.KMS_KEY_VERSION_REGEX.match(key_name)
-    )
+    self.key_version_specified = is_key_version
 
   def encrypt(self, plaintext: bytes, associated_data: bytes) -> bytes:
     try:
